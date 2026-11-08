@@ -26,6 +26,7 @@ export function SessionPage() {
   const rate = useMutation({
     mutationFn: ({ position, rating }: { position: number; rating: number }) => rateSessionItem(id, position, rating),
     onSuccess: (s) => {
+      if (s.kind === 'quiz') queryClient.invalidateQueries({ queryKey: queryKeys.progress })
       queryClient.setQueryData(queryKeys.session(id), s)
       queryClient.invalidateQueries({ queryKey: queryKeys.sessions })
     },

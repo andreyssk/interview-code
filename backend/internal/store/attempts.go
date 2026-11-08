@@ -40,8 +40,21 @@ type TaskStats struct {
 
 func (s *Store) AddAttempt(ctx context.Context, a Attempt) (Attempt, error) {
 	err := s.pool.QueryRow(ctx,
-		`INSERT INTO attempts (user_id, task_slug, code, status, output, duration_ms, solve_time_ms, language)
-		 VALUES ($7, $1, $2, $3, $4, $5, $6, COALESCE(NULLIF($8, ''), 'go')) RETURNING id, created_at`,
+		`WITH attempt AS (
+			INSERT INTO attempts (user_id, task_slug, code, status, output, duration_ms, solve_time_ms, language)
+			VALUES ($7, $1, $2, $3, $4, $5, $6, COALESCE(NULLIF($8, ''), 'go'))
+			RETURNING id, created_at, user_id, task_slug, status
+		), award AS (
+			INSERT INTO xp_awards (user_id, kind, item_key, topic, xp)
+			SELECT a.user_id, 'task',
+				CASE WHEN a.status = 'passed' THEN a.task_slug ELSE a.id::text END, 'go',
+				CASE t.difficulty WHEN 'easy' THEN 50 WHEN 'medium' THEN 100 WHEN 'hard' THEN 150 END
+				* CASE WHEN a.status = 'passed' THEN 1 ELSE -0.5 END
+			FROM attempt a JOIN tasks t ON t.slug = a.task_slug
+			WHERE a.status IN ('passed', 'failed') AND t.tests <> '[]'::jsonb AND a.user_id IS NOT NULL
+			ON CONFLICT DO NOTHING
+		)
+		SELECT id, created_at FROM attempt`,
 		a.TaskSlug, a.Code, a.Status, a.Output, a.DurationMs, a.SolveTimeMs, a.UserID, a.Language).Scan(&a.ID, &a.CreatedAt)
 	return a, err
 }

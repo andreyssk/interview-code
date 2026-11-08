@@ -22,7 +22,7 @@ export function ProblemListPage() {
         <div className="with-sidebar with-sidebar-end">
           <div>
             <TaskSearch />
-            <TaskBrowser category={category} />
+            <TaskBrowser key={category} category={category} />
           </div>
           <aside className="sidebar panel">
             <h2>{t('filters.title')}</h2>

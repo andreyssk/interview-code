@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 
-export type EditorLanguage = 'go' | 'java'
+export type EditorLanguage = 'go' | 'java' | 'sql'
 
 export const TOKEN_CLASS: Record<string, string> = {
   comment: 'tok-comment',
@@ -12,17 +12,17 @@ export const TOKEN_CLASS: Record<string, string> = {
 }
 
 // Order matters: comments and strings first so keywords inside them aren't colored.
-function tokenizer(keywords: string, builtins: string, strings: string, number: string): RegExp {
+function tokenizer(keywords: string, builtins: string, strings: string, number: string, sql = false): RegExp {
   return new RegExp(
     [
-      String.raw`(?<comment>//[^\n]*|/\*[\s\S]*?\*/)`,
+      sql ? String.raw`(?<comment>--[^\n]*|/\*[\s\S]*?\*/)` : String.raw`(?<comment>//[^\n]*|/\*[\s\S]*?\*/)`,
       `(?<string>${strings})`,
       `(?<number>${number})`,
       String.raw`(?<keyword>\b(?:${keywords})\b)`,
       String.raw`(?<builtin>\b(?:${builtins})\b)`,
       String.raw`(?<fn>\b[A-Za-z_]\w*(?=\())`,
     ].join('|'),
-    'g',
+    sql ? 'gi' : 'g',
   )
 }
 
@@ -38,6 +38,13 @@ const TOKENS: Record<EditorLanguage, RegExp> = {
     'int|long|short|byte|char|boolean|float|double|String|Integer|Long|Short|Byte|Character|Boolean|Float|Double|Object|List|ArrayList|LinkedList|Map|HashMap|TreeMap|Set|HashSet|TreeSet|Deque|ArrayDeque|Queue|PriorityQueue|Stack|Arrays|Collections|Math|StringBuilder|Optional|null|true|false',
     String.raw`"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'`,
     String.raw`\b\d[\d_]*(?:\.\d+)?[LlFfDd]?\b`,
+  ),
+  sql: tokenizer(
+    'select|distinct|from|where|join|inner|outer|left|right|full|cross|on|using|group|by|having|order|asc|desc|limit|offset|as|with|recursive|union|all|intersect|except|insert|into|values|update|set|delete|create|alter|drop|table|index|primary|foreign|key|references|constraint|unique|default|case|when|then|else|end|and|or|not|in|is|like|between|exists|over|partition',
+    'null|true|false|integer|int|bigint|numeric|decimal|text|varchar|boolean|date|timestamp|count|sum|avg|min|max|coalesce|row_number',
+    String.raw`'(?:''|[^'])*'|"(?:""|[^"])*"`,
+    String.raw`\b\d+(?:\.\d+)?\b`,
+    true,
   ),
 }
 

@@ -1,10 +1,12 @@
 export const queryKeys = {
   content: ['content'] as const,
+  progress: ['progress'] as const,
   me: ['me'] as const,
   recentTasks: ['recent-tasks'] as const,
   sessions: ['sessions'] as const,
   session: (id: number) => ['session', id] as const,
   adminUsers: ['admin-users'] as const,
+  levelSettings: ['level-settings'] as const,
   adminSettings: ['admin-settings'] as const,
   authConfig: ['auth-config'] as const,
   stats: ['stats'] as const,

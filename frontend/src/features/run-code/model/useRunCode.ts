@@ -12,6 +12,7 @@ export function useRunCode(taskSlug: string, { dryRun = false }: { dryRun?: bool
     // The backend saved the attempt; refresh the counters and the submissions list.
     onSuccess: () => {
       if (dryRun) return
+      queryClient.invalidateQueries({ queryKey: queryKeys.progress })
       queryClient.invalidateQueries({ queryKey: queryKeys.stats })
       queryClient.invalidateQueries({ queryKey: queryKeys.attempts(taskSlug) })
     },

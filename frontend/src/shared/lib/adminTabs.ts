@@ -8,6 +8,7 @@ export const ADMIN_TABS = [
   ['taxonomy', 'Sections & categories'],
   ['companies', 'Companies'],
   ['sources', 'Sources'],
+  ['progress', 'Progress'],
   ['users', 'Users & access'],
 ] as const
 

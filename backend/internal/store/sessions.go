@@ -189,15 +189,23 @@ func (s *Store) GetSession(ctx context.Context, userID, id int64) (Session, erro
 // RateSessionItem stores a rating (re-rating overwrites it) and closes the session once every item is rated.
 func (s *Store) RateSessionItem(ctx context.Context, userID, id int64, position, rating int) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `
+		var kind string
+		var itemID int64
+		err := tx.QueryRow(ctx, `
 			UPDATE study_session_items i SET rating = $4, rated_at = now()
 			FROM study_sessions s
-			WHERE i.session_id = s.id AND s.id = $1 AND s.user_id = $2 AND i.position = $3`, id, userID, position, rating)
+			WHERE i.session_id = s.id AND s.id = $1 AND s.user_id = $2 AND i.position = $3
+			RETURNING s.kind, i.item_id`, id, userID, position, rating).Scan(&kind, &itemID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			return ErrNotFound
+		if kind == "quiz" {
+			if err := completePractice(ctx, tx, userID, kind, itemID, rating == RatingCorrect); err != nil && !errors.Is(err, ErrNotFound) {
+				return err
+			}
 		}
 		_, err = tx.Exec(ctx, `
 			UPDATE study_sessions SET finished_at = now()

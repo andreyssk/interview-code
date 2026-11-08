@@ -6,6 +6,7 @@ import { MistakesPage } from '@/pages/mistakes'
 import { ProblemListPage } from '@/pages/problem-list'
 import { QuestionsPage } from '@/pages/questions'
 import { QuizzesPage } from '@/pages/quizzes'
+import { RefinePage } from '@/pages/refine/RefinePage'
 import { CompaniesPage } from '@/pages/companies'
 import { CompanyPage } from '@/pages/company'
 import { ProblemCategoriesPage, ProblemsPage } from '@/pages/problems'
@@ -42,12 +43,15 @@ export function App() {
             <Route path="/theory/:slug" element={<TheoryPage />} />
             <Route path="/problems" element={<ProblemsPage />} />
             <Route path="/problems/categories" element={<ProblemCategoriesPage />} />
+            <Route path="/problems/categories/:domain" element={<ProblemCategoriesPage />} />
             <Route path="/problems/:category" element={<ProblemListPage />} />
             <Route path="/companies" element={<CompaniesPage />} />
             <Route path="/companies/:slug" element={<CompanyPage />} />
             <Route path="/questions" element={<QuestionsPage />} />
             <Route path="/questions/:category/*" element={<LegacyQuestionCategory />} />
             <Route path="/quizzes" element={<QuizzesPage />} />
+            <Route path="/refine" element={<RefinePage />} />
+            <Route path="/refine/:id" element={<RefinePage />} />
             <Route path="/session/:id" element={<SessionPage />} />
             <Route path="/history" element={<HistoryPage />} />
             <Route path="/history/:id" element={<HistoryDetailPage />} />

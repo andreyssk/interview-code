@@ -114,6 +114,11 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/mistakes/{id}", a.moveMistake)
 	mux.HandleFunc("DELETE /api/mistakes/{id}", a.deleteMistake)
 	a.registerAdminContent(mux)
+	a.registerRefine(mux)
+	mux.HandleFunc("GET /api/admin/level-settings", a.getLevelSettings)
+	mux.HandleFunc("PUT /api/admin/level-settings", a.setLevelSettings)
+	mux.HandleFunc("GET /api/progress", a.progress)
+	mux.HandleFunc("PUT /api/progress/{kind}/{id}", a.completePractice)
 	return a.protect(mux)
 }
 

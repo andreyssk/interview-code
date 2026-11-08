@@ -9,6 +9,7 @@ import { QuestionCategoriesAdmin, QuestionsAdmin } from './QuestionsAdmin'
 import { QuizForm } from './QuizForm'
 import { QuizzesAdmin } from './QuizzesAdmin'
 import { CompaniesAdmin, SourcesAdmin, TaxonomyAdmin } from './TaxonomyAdmin'
+import { ProgressAdmin } from './ProgressAdmin'
 import { UsersAdmin } from './UsersAdmin'
 
 /** Admin panel (admins only): content management and access control. */
@@ -41,6 +42,7 @@ export function AdminPage() {
         <Route path="taxonomy" element={<TaxonomyAdmin />} />
         <Route path="companies" element={<CompaniesAdmin />} />
         <Route path="sources" element={<SourcesAdmin />} />
+        <Route path="progress" element={<ProgressAdmin />} />
         <Route path="users" element={<UsersAdmin />} />
         <Route path="*" element={<Navigate to="tasks" replace />} />
       </Routes>

@@ -49,3 +49,14 @@ export const fetchUsers = () => request<AdminUser[]>('/api/admin/users')
 export const resetPassword = (id: number) => request<{ password: string }>(`/api/admin/users/${id}/reset-password`, jsonInit('POST'))
 export const fetchSettings = () => request<{ signupEnabled: boolean }>('/api/admin/settings')
 export const saveSettings = (v: { signupEnabled: boolean }) => put<{ signupEnabled: boolean }>('/api/admin/settings', v)
+
+export interface LevelSettings {
+  costs: number[]
+  growthPercent: number
+}
+
+export const fetchLevelSettings = () => request<LevelSettings>('/api/admin/level-settings')
+export const saveLevelSettings = (settings: LevelSettings) => put<LevelSettings>('/api/admin/level-settings', settings)
+
+export const moveTasksToCategory = (slugs: string[], from: string, to: string) =>
+  request<void>('/api/admin/tasks/move-category', jsonInit('POST', { slugs, from, to }))

@@ -325,6 +325,50 @@ func (a *API) adminDeleteQuestion(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (a *API) adminMoveTasks(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Slugs []string `json:"slugs"`
+		From  string   `json:"from"`
+		To    string   `json:"to"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := checkSlug("source category", in.From); err != nil {
+		badRequest(w, err.Error())
+		return
+	}
+	if err := checkSlug("destination category", in.To); err != nil {
+		badRequest(w, err.Error())
+		return
+	}
+	if len(in.Slugs) == 0 || in.From == in.To {
+		badRequest(w, "select tasks and a different destination category")
+		return
+	}
+	seen := make(map[string]bool, len(in.Slugs))
+	for _, slug := range in.Slugs {
+		if err := checkSlug("task", slug); err != nil {
+			badRequest(w, err.Error())
+			return
+		}
+		if seen[slug] {
+			badRequest(w, "duplicate task slug")
+			return
+		}
+		seen[slug] = true
+	}
+	if err := a.store.MoveTasksToCategory(r.Context(), in.Slugs, in.From, in.To); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "one or more tasks are no longer in this category"})
+			return
+		}
+		saveFail(w, err, "move tasks")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a *API) registerAdminContent(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/admin/question-categories/{slug}", a.adminPutQuestionCategory)
 	mux.HandleFunc("DELETE /api/admin/question-categories/{slug}", a.adminDeleter(a.store.DeleteQuestionCategory, "delete question category"))
@@ -343,6 +387,7 @@ func (a *API) registerAdminContent(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/admin/sources/{slug}/icon", a.adminPutSourceIcon)
 	mux.HandleFunc("DELETE /api/admin/sources/{slug}/icon", a.adminDeleteSourceIcon)
 	mux.HandleFunc("DELETE /api/admin/sources/{slug}", a.adminDeleter(a.store.DeleteSource, "delete source"))
+	mux.HandleFunc("POST /api/admin/tasks/move-category", a.adminMoveTasks)
 	mux.HandleFunc("PUT /api/admin/tasks/{slug}", a.adminPutTask)
 	mux.HandleFunc("PUT /api/admin/articles/{slug}", a.adminPutArticle)
 	mux.HandleFunc("DELETE /api/admin/sections/{slug}", a.adminDeleter(a.store.DeleteSection, "delete section"))

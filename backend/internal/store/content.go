@@ -425,3 +425,31 @@ func (s *Store) TaskRunInfo(ctx context.Context, slug string) (info TaskRunInfo,
 	}
 	return info, err == nil, err
 }
+
+// MoveTasksToCategory replaces the source category on every selected task.
+func (s *Store) MoveTasksToCategory(ctx context.Context, slugs []string, from, to string) error {
+	return refError(pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// Serialize with task edits and other moves, locking shared tasks in a consistent order.
+		locked, err := tx.Exec(ctx, `SELECT id FROM tasks WHERE slug = ANY($1::text[]) ORDER BY id FOR UPDATE`, slugs)
+		if err != nil {
+			return err
+		}
+		if locked.RowsAffected() != int64(len(slugs)) {
+			return ErrNotFound
+		}
+		removed, err := tx.Exec(ctx, `
+			DELETE FROM task_categories tc USING tasks t
+			WHERE tc.task_id = t.id AND t.slug = ANY($1::text[]) AND tc.category_slug = $2`, slugs, from)
+		if err != nil {
+			return err
+		}
+		if removed.RowsAffected() != int64(len(slugs)) {
+			return ErrNotFound
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO task_categories (task_id, category_slug)
+			SELECT id, $2 FROM tasks WHERE slug = ANY($1::text[])
+			ON CONFLICT (task_id, category_slug) DO NOTHING`, slugs, to)
+		return err
+	}))
+}

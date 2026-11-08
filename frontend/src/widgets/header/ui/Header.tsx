@@ -7,12 +7,14 @@ import { UserMenu } from '@/features/user-menu'
 import { useAuth } from '@/shared/auth/AuthContext'
 import { adminCrumbs } from '@/shared/lib/adminTabs'
 import { NavDropdown } from './NavDropdown'
+import { ProgressMenu } from './ProgressMenu'
 
 // The main sections sit on the bar; everything else goes under one "More" menu to keep it short.
 const LINKS: (readonly [string, string])[] = [
   ['/problems', 'nav.problems'],
   ['/questions', 'nav.questions'],
   ['/quizzes', 'nav.quizzes'],
+  ['/refine', 'nav.refine'],
 ]
 
 const MORE: (readonly [string, string])[] = [
@@ -51,6 +53,7 @@ export function Header() {
         ))}
         <NavDropdown label={t('nav.more')} links={user.role === 'admin' ? [...MORE, ['/admin', 'nav.admin'] as const] : MORE} />
         <span className="ml-2 flex items-center gap-3">
+          <ProgressMenu />
           <RecentTasksPopover />
           <ThemeSwitcher />
           <LanguageSwitcher />
