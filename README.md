@@ -1,10 +1,10 @@
 # Interview Prep
 
-LeetCode-style practice for software interview prep, with a neon Tokyo look.
+LeetCode-style practice for software interview prep.
 
 - `frontend/` – React + TypeScript + Vite, React Router, TanStack Query, Tailwind v4
-- `backend/` – Go (`net/http`, `pgx`): runs Go code and records every attempt in PostgreSQL
-- `docker-compose.yml` – PostgreSQL 17 (bound to 127.0.0.1:5432)
+- `backend/` – Go (`net/http`, `pgx`): runs Go code and PostgreSQL queries, and records submissions
+- `docker-compose.yml` – PostgreSQL 17 for app data (127.0.0.1:5432) and a separate PostgreSQL 17 instance for SQL practice (127.0.0.1:5433)
 
 Tasks are static data in `frontend/src/entities/task/`. The backend stores **attempts**: each run of a task saves
 the code, the result (passed / failed / compile error / timeout), the output and the duration. A task counts as solved
@@ -15,18 +15,29 @@ browser (localStorage).
 ## Run
 
 ```sh
-make db        # PostgreSQL in Docker (data lives in the pgdata volume)
+make db        # Start both PostgreSQL instances in Docker
 make backend   # API on 127.0.0.1:8080 (needs the Go toolchain); DATABASE_URL and ADDR override the defaults
 make frontend  # UI on :5173, proxies /api to the backend
 ```
 
+### PostgreSQL tasks
+
+Tasks in the SQL category or a category in the SQL section open in **PostgreSQL** mode. A task with a **PostgreSQL setup** script also opens in this mode. To add a dataset, edit the task and enter setup statements such as:
+
+```sql
+CREATE TEMP TABLE employees (name text, department text);
+INSERT INTO employees VALUES ('Ada', 'Engineering'), ('Grace', 'Engineering');
+```
+
+The same setup goes in the `sqlSetup` field of task upload JSON. On the task page, open **Database setup** to inspect the statements and use **Run setup** to see which temporary tables were created. **Run** applies the setup in a fresh session, then executes one PostgreSQL statement and displays its columns and rows in the console. Successful statements commit automatically. Changes to ordinary tables persist across runs, and temporary tables are recreated by the setup script. **Save** stores the query in submission history. The console displays up to 200 rows within its output limit.
+
+The **Tables** tab lists the current tables by schema, with PostgreSQL's catalog tables in a separate section. The list refreshes after SQL runs. Setup tables created with `CREATE TEMP TABLE` last for the run that created them.
+
+The Compose runner login can create schemas, tables, and other objects in the dedicated practice database. Run `make db` to apply the same grants to an existing Compose volume. For a custom installation, set `SQL_RUNNER_DATABASE_URL` to a login with the required permissions on a dedicated PostgreSQL instance.
+
 ## Themes
 
-Six themes, picked from a header dropdown and remembered in the browser: **Apple** and **Android** (light, system-style looks), **JetBrains** (IDE-style dark with Darcula syntax colors), **Tokyo** (neon, the default; two 80s cars with nitro flames along the bottom) and **Depressive** (flat black / gray / white
-with a single dimmed-red accent, square corners and rain) and **Cozy** (light, warm paper with hand-drawn outlines and type, and a countryside sketch
-background from `frontend/public/countryside.svg`). A theme is just a set of CSS variables in `frontend/src/app/styles/index.css`, selected by
-`<html data-theme="...">`; no component knows which theme is active. To add one, add its name to `shared/lib/theme.ts` and a
-`:root[data-theme='name']` block that overrides the variables. Background decor is the fixed `body::after` layer (SVGs in `frontend/public`).
+Choose **Light** or **Dark** from the theme menu. Both use Apple-style colors and controls. The browser remembers your choice, and Dark is the default.
 
 ## Frontend architecture
 
@@ -76,6 +87,7 @@ the submission it came from.
 ## API
 
 - `POST /api/run` `{taskSlug, code, harness}`: compiles and runs the code, saves the attempt, returns the result
+- `POST /api/run/sql` `{taskSlug, code}`: prepares the task dataset and runs one PostgreSQL statement, returning columns and rows. Use `{taskSlug, prepare: true}` to inspect the setup.
 - `GET /api/stats`: `[{taskSlug, passed, failed, lastAttemptAt}]`
 - `GET /api/tasks/{slug}/attempts?limit=50`: saved attempts with code, newest first
 - `DELETE /api/attempts/{id}`: delete one saved attempt (counters are recomputed)

@@ -139,6 +139,14 @@ func validateTask(t *store.Task) error {
 	if t.Template != nil && strings.TrimSpace(*t.Template) == "" {
 		t.Template = nil
 	}
+	if t.SQLSetup != nil {
+		if len(*t.SQLSetup) > maxSolution {
+			return fmt.Errorf("sqlSetup is too long")
+		}
+		if strings.TrimSpace(*t.SQLSetup) == "" {
+			t.SQLSetup = nil
+		}
+	}
 	if t.Section != "" {
 		if err := checkSlug("section", t.Section); err != nil {
 			return err

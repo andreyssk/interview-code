@@ -1,29 +1,40 @@
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import type { TaskDef } from '../model/types'
-import { DifficultyTag, SolvedTag } from './tags'
+import { ManualSolveButton } from './ManualSolveButton'
+import { DifficultyTag } from './tags'
 import { TagStack } from './TagStack'
 
 interface Props {
   task: TaskDef
-  solved: boolean
+  solveCount: number
 }
 
 /**
  * One compact line: title on the left, difficulty / solved and the company and source stacks on the right.
- * The title link is stretched over the whole row; the stacks sit above it so they can open their own popovers.
+ * The title link spans the row, with the stacks and solve button above it.
  */
-export function TaskCard({ task, solved }: Props) {
+export function TaskCard({ task, solveCount }: Props) {
+  const { t } = useTranslation()
   return (
-    <div className="task-row panel relative flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 transition hover-glow">
+    <div className={`task-row panel relative flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 transition hover-glow${solveCount > 0 ? ' task-row-solved' : ''}`}>
       <span className="w-10 shrink-0 text-sm tabular-nums text-[var(--muted)]">#{task.number}</span>
       <Link to={`/tasks/${task.slug}`} className="min-w-0 flex-1 basis-60 truncate font-medium after:absolute after:inset-0 after:content-['']">
         {task.title}
       </Link>
       <span className="flex flex-wrap items-center gap-1.5">
         <DifficultyTag difficulty={task.difficulty} />
-        {solved && <SolvedTag />}
+        <span aria-live="polite" className={solveCount > 0 ? undefined : 'sr-only'}>
+          {solveCount > 0 && (
+            <span className="task-row-solve-count" title={t('task.statsSolved', { count: solveCount })}>
+              <span aria-hidden="true">{solveCount}</span>
+              <span className="sr-only">{t('task.statsSolved', { count: solveCount })}</span>
+            </span>
+          )}
+        </span>
         <TagStack kind="company" slugs={task.companies} />
         <TagStack kind="source" slugs={task.sources} />
+        {task.tests.length === 0 && <ManualSolveButton taskSlug={task.slug} language="go" className="btn-ghost relative z-10" />}
       </span>
     </div>
   )

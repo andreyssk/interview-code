@@ -1,5 +1,5 @@
 import { jsonInit as json, request } from './http'
-import type { AttemptStatus } from './run'
+import type { AttemptStatus } from './attempts'
 
 export interface MistakeType {
   id: number

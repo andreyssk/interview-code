@@ -34,7 +34,6 @@ export function CategoryGrid({ domain }: { domain?: string }) {
               <CategoryTile
                 to={`/problems/${allSlug(s)}`}
                 glyph="☰"
-                jp="全"
                 color="var(--text)"
                 title={t('problems.allProblems')}
                 meta={meta(cats.map((c) => c.slug))}
@@ -44,7 +43,6 @@ export function CategoryGrid({ domain }: { domain?: string }) {
                   key={c.slug}
                   to={`/problems/${c.slug}`}
                   glyph={c.glyph}
-                  jp={c.jp}
                   color={c.color}
                   title={c.name}
                   meta={meta([c.slug])}

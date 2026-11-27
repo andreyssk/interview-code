@@ -20,7 +20,7 @@ type Attempt struct {
 	ID         int64  `json:"id"`
 	TaskSlug   string `json:"taskSlug"`
 	Code       string `json:"code"`
-	Status     string `json:"status"` // passed | failed | compile | timeout | saved (code stored without running)
+	Status     string `json:"status"` // passed | failed | compile | timeout | saved | manual
 	Output     string `json:"output"`
 	DurationMs int    `json:"durationMs"`
 	Language   string `json:"language"` // go | java; what the code is written in
@@ -33,8 +33,8 @@ type Attempt struct {
 
 type TaskStats struct {
 	TaskSlug      string    `json:"taskSlug"`
-	Passed        int       `json:"passed"`
-	Failed        int       `json:"failed"` // every attempt that did not pass (wrong answer, compile error, timeout)
+	Passed        int       `json:"passed"` // verified passes and manual solves
+	Failed        int       `json:"failed"` // wrong answer, compile error, or timeout
 	LastAttemptAt time.Time `json:"lastAttemptAt"`
 }
 
@@ -62,8 +62,8 @@ func (s *Store) AddAttempt(ctx context.Context, a Attempt) (Attempt, error) {
 func (s *Store) Stats(ctx context.Context, userID int64) ([]TaskStats, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT task_slug,
-		       COUNT(*) FILTER (WHERE status = 'passed'),
-		       COUNT(*) FILTER (WHERE status NOT IN ('passed', 'saved')), -- saved code was never run, so it is not a failure
+		       COUNT(*) FILTER (WHERE status IN ('passed', 'manual')),
+		       COUNT(*) FILTER (WHERE status IN ('failed', 'compile', 'timeout')),
 		       MAX(created_at)
 		FROM attempts WHERE user_id = $1 GROUP BY task_slug ORDER BY task_slug`, userID)
 	if err != nil {
@@ -79,6 +79,18 @@ func (s *Store) Stats(ctx context.Context, userID int64) ([]TaskStats, error) {
 		out = append(out, t)
 	}
 	return out, rows.Err()
+}
+
+// AddManualSolve records one self-reported solve when the task cannot be submitted in the selected language.
+func (s *Store) AddManualSolve(ctx context.Context, userID int64, slug, language string) error {
+	tag, err := s.pool.Exec(ctx, `
+		INSERT INTO attempts (user_id, task_slug, code, status, language)
+		SELECT $1, slug, '', 'manual', $3 FROM tasks
+		WHERE slug = $2 AND ($3 = 'java' OR tests = '[]'::jsonb)`, userID, slug, language)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
 }
 
 // Attempts returns the newest attempts for a task, newest first.

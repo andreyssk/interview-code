@@ -2,16 +2,17 @@ import { useMemo } from 'react'
 import { useContent } from '@/shared/content/ContentContext'
 import { buildHarness } from '../lib/buildHarness'
 import { buildJavaTemplate, buildTemplate } from '../lib/buildTemplate'
-import { normalizeSignature } from '@/shared/api/content'
+import { isSQLTask, normalizeSignature } from '@/shared/api/content'
 import type { TaskDef } from './types'
 
 /** All tasks, ordered by number, with the starter code and test harness generated from signature + tests. */
 export function useTasks(): TaskDef[] {
-  const { tasks, defaultTimeLimitSec } = useContent()
+  const { tasks, categories, defaultTimeLimitSec } = useContent()
   return useMemo(
     () =>
       tasks.map((t) => {
         const signature = normalizeSignature(t.signature)
+        const isSQL = isSQLTask(t, categories)
         return {
           ...t,
           signature,
@@ -21,13 +22,15 @@ export function useTasks(): TaskDef[] {
           commonMistakes: t.commonMistakes ?? [],
           solution: t.solution ?? undefined,
           complexity: t.complexity ?? undefined,
-          template: t.template ?? buildTemplate(signature, t.tests.length === 0),
+          template: (!isSQL && t.template) || buildTemplate(signature, t.tests.length === 0),
           javaTemplate: buildJavaTemplate(signature),
+          isSQL,
+          sqlTemplate: isSQL ? t.template ?? '' : '',
           // Nothing to run without tests (or without a function to call).
           harness: signature.name && t.tests.length > 0 ? buildHarness(signature, t.tests) : '',
         }
       }),
-    [tasks, defaultTimeLimitSec],
+    [tasks, categories, defaultTimeLimitSec],
   )
 }
 

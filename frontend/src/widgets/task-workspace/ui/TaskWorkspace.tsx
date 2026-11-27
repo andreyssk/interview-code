@@ -2,22 +2,26 @@ import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CategoryTag } from '@/entities/category'
-import { CompanyTag, DifficultyTag, ReferenceSolution, SolvedTag, TestCases, useTaskStats, type TaskDef } from '@/entities/task'
+import { CompanyTag, DifficultyTag, ManualSolveButton, ReferenceSolution, SolvedTag, TestCases, useTaskStats, type TaskDef } from '@/entities/task'
 import { AddToMistakes } from '@/features/add-to-mistakes'
 import { AttemptHistory } from '@/features/attempt-history'
 import { SolveTimer, useSolveTimer } from '@/features/solve-timer'
 import { RunConsole, RunOutput, statusTone, useRunCode, useSaveSolution } from '@/features/run-code'
 import { useAuth } from '@/shared/auth/AuthContext'
-import type { EditorLanguage } from '@/shared/lib/highlight'
+import { highlight } from '@/shared/lib/highlight'
 import { usePersistentState } from '@/shared/lib/storage'
 import { CodeEditor, ConfirmDialog, RichBlocks } from '@/shared/ui'
+import { DatabaseTables } from './DatabaseTables'
 
-const LANGUAGES: { id: EditorLanguage; label: string }[] = [
+type TaskLanguage = 'go' | 'java' | 'sql'
+
+const LANGUAGES: { id: TaskLanguage; label: string }[] = [
   { id: 'go', label: 'Go' },
   { id: 'java', label: 'Java' },
+  { id: 'sql', label: 'PostgreSQL' },
 ]
 
-const TABS = ['description', 'tests', 'solution', 'attempts', 'output'] as const
+const TABS = ['description', 'databaseSetup', 'databaseTables', 'tests', 'solution', 'attempts', 'output'] as const
 
 /** LeetCode-style split view: statement and output on the left, editor on the right. */
 export function TaskWorkspace({ task, editorActions, adminActions }: { task: TaskDef; editorActions?: ReactNode; adminActions?: ReactNode }) {
@@ -27,18 +31,29 @@ export function TaskWorkspace({ task, editorActions, adminActions }: { task: Tas
   const { passed, failed } = counts(task.slug)
   const { user } = useAuth()
   // Drafts belong to the signed-in user; the admin also inherits drafts saved before accounts existed.
-  const [language, setLanguage] = usePersistentState<EditorLanguage>(`u${user.id}:editor-language`, 'go')
+  const [preferredLanguage, setPreferredLanguage] = usePersistentState<'go' | 'java'>(`u${user.id}:editor-language`, 'go')
+  const [taskLanguage, setTaskLanguage] = useState<TaskLanguage | null>(null)
+  const language = taskLanguage ?? (task.isSQL ? 'sql' : preferredLanguage)
+  const setLanguage = (next: TaskLanguage) => {
+    if (task.isSQL || next === 'sql') setTaskLanguage(next)
+    else {
+      setTaskLanguage(null)
+      setPreferredLanguage(next)
+    }
+  }
   // One draft per language; the Go key is unchanged so existing drafts are kept.
   const [goCode, setGoCode] = usePersistentState(`u${user.id}:code:${task.slug}`, task.template, user.role === 'admin' ? `code:${task.slug}` : undefined)
   const [javaCode, setJavaCode] = usePersistentState(`u${user.id}:code:java:${task.slug}`, task.javaTemplate)
-  const code = language === 'java' ? javaCode : goCode
-  const setCode = language === 'java' ? setJavaCode : setGoCode
+  const [sqlCode, setSQLCode] = usePersistentState(`u${user.id}:code:sql:${task.slug}`, task.sqlTemplate)
+  const code = { go: goCode, java: javaCode, sql: sqlCode }[language]
+  const setCode = { go: setGoCode, java: setJavaCode, sql: setSQLCode }[language]
   const hasTests = task.tests.length > 0 // without tests there is nothing to check a solution against
-  const isGo = language === 'go' // there is no Java runner yet
-  const canRun = isGo // Run only executes the code, so it needs no tests
-  const canSubmit = isGo && hasTests
+  const canRun = language === 'go' || (language === 'sql' && task.isSQL)
+  const canSubmit = language === 'go' && hasTests
+  const tabs = TABS.filter((id) => task.isSQL || (id !== 'databaseSetup' && id !== 'databaseTables'))
   const requested = useSearchParams()[0].get('tab') // lets a tab be linked to, e.g. ?tab=attempts
-  const [tab, setTab] = useState<(typeof TABS)[number]>(TABS.find((x) => x === requested) ?? 'description')
+  const [selectedTab, setTab] = useState<(typeof TABS)[number]>(tabs.find((x) => x === requested) ?? 'description')
+  const tab = tabs.includes(selectedTab) ? selectedTab : 'description'
   const [resetting, setResetting] = useState(false)
   // Submit records an attempt (and the timer, stats, Output tab); Run only runs the code and prints into the console.
   const { run: submitRun, status, result, isPending } = useRunCode(task.slug)
@@ -64,9 +79,16 @@ export function TaskWorkspace({ task, editorActions, adminActions }: { task: Tas
   }
 
   const runOnly = () => {
-    if (!canRun || busy) return
-    // The console opens by itself when the output is in.
-    dry.run({ code, harness: task.harness }, { onSettled: () => setConsoleOpen(true) })
+    if (!canRun || busy || (language === 'sql' && !code.trim())) return
+    dry.run(
+      language === 'sql' ? { language, code } : { code, harness: task.harness },
+      { onSettled: () => setConsoleOpen(true) },
+    )
+  }
+
+  const prepareDatabase = () => {
+    if (busy) return
+    dry.run({ language: 'sql', prepare: true }, { onSettled: () => setConsoleOpen(true) })
   }
 
   const submit = () => {
@@ -84,7 +106,7 @@ export function TaskWorkspace({ task, editorActions, adminActions }: { task: Tas
     <div className="workspace">
       <section className="panel flex min-h-0 flex-col">
         <div className="flex overflow-x-auto whitespace-nowrap border-b border-[var(--border)]">
-          {TABS.map((id) => (
+          {tabs.map((id) => (
             <button key={id} onClick={() => setTab(id)} className={`tab ${tab === id ? 'tab-active' : ''}`}>
               {t(`task.${id}`)}
               {id === 'output' && status !== 'idle' && <span className={`ml-2 text-xs ${statusTone[status]}`}>●</span>}
@@ -99,14 +121,7 @@ export function TaskWorkspace({ task, editorActions, adminActions }: { task: Tas
                 <Link to="/problems" className="text-[var(--muted)] hover:text-[var(--cyan)]">
                   {t('task.back')}
                 </Link>
-                <span className="flex items-center gap-3">
-                  {adminActions}
-                  {task.leetcodeUrl && (
-                    <a href={task.leetcodeUrl} target="_blank" rel="noopener noreferrer" className="text-[var(--amber)] hover:underline">
-                      {t('task.leetcode')}
-                    </a>
-                  )}
-                </span>
+                {adminActions}
               </div>
               <h1 className="neon-title mb-3 text-2xl font-bold">
                 <span className="mr-2 text-[var(--muted)]">#{task.number}</span>
@@ -133,7 +148,24 @@ export function TaskWorkspace({ task, editorActions, adminActions }: { task: Tas
                 </p>
               )}
               <RichBlocks blocks={description} />
+              {task.leetcodeUrl && (
+                <div className="mt-6 flex justify-end border-t border-[var(--border)] pt-3">
+                  <a href={task.leetcodeUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-[var(--amber)] hover:underline">
+                    {t('task.leetcode')}
+                  </a>
+                </div>
+              )}
             </>
+          ) : tab === 'databaseSetup' ? (
+            task.sqlSetup ? (
+              <>
+                <p className="mb-3 text-[var(--muted)]">{t('task.databaseSetupHint')}</p>
+                <pre className="code-block mb-4">{highlight(task.sqlSetup, 'sql')}</pre>
+                <button className="btn-ghost" disabled={busy} onClick={prepareDatabase}>{t('task.prepareDatabase')}</button>
+              </>
+            ) : <p className="text-[var(--muted)]">{t('task.noDatabaseSetup')}</p>
+          ) : tab === 'databaseTables' ? (
+            <DatabaseTables />
           ) : tab === 'tests' ? (
             <TestCases task={task} />
           ) : tab === 'solution' ? (
@@ -144,8 +176,8 @@ export function TaskWorkspace({ task, editorActions, adminActions }: { task: Tas
               renderActions={(attempt) => <AddToMistakes attempt={attempt} />}
               onRestore={(old, lang) => {
                 setLanguage(lang) // the code goes back into the editor it was written in
-                if (lang === 'java') setJavaCode(old)
-                else setGoCode(old)
+                const restore = { go: setGoCode, java: setJavaCode, sql: setSQLCode }[lang]
+                restore(old)
                 setTab('description')
               }}
             />
@@ -158,7 +190,7 @@ export function TaskWorkspace({ task, editorActions, adminActions }: { task: Tas
       <section className="panel flex min-h-0 flex-col">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--border)] p-3">
           <span className="flex gap-1" role="group" aria-label={t('task.language')}>
-            {LANGUAGES.map((l) => (
+            {LANGUAGES.filter((l) => l.id !== 'sql' || task.isSQL || language === 'sql').map((l) => (
               <button key={l.id} className={`chip ${language === l.id ? 'chip-active' : ''}`} aria-pressed={language === l.id} onClick={() => setLanguage(l.id)}>
                 {l.label}
               </button>
@@ -175,18 +207,22 @@ export function TaskWorkspace({ task, editorActions, adminActions }: { task: Tas
                 {justSaved ? t('task.saved') : saver.isError ? t('task.saveFailed') : t('task.save')}
               </button>
             )}
-            <span className="tip" data-tip={canRun ? t('task.runHint') : t('task.javaNotRunnable')}>
-              <button className="btn-ghost" onClick={runOnly} disabled={busy || !canRun}>
+            <span className="tip" data-tip={canRun ? t('task.runHint') : t(language === 'sql' ? 'task.sqlNotRunnable' : 'task.javaNotRunnable')}>
+              <button className="btn-ghost" onClick={runOnly} disabled={busy || !canRun || (language === 'sql' && !code.trim())}>
                 {dry.isPending && <span className="spinner" aria-hidden="true" />}
                 {dry.isPending ? t('task.running') : t('task.run')}
               </button>
             </span>
-            <span className="tip" data-tip={!isGo ? t('task.javaNotRunnable') : !hasTests ? t('task.noTestsRun') : t('task.submitHint')}>
-              <button className="btn-run" onClick={submit} disabled={busy || !canSubmit}>
-                {isPending && <span className="spinner" aria-hidden="true" />}
-                {isPending ? t('task.submitting') : t('task.submit')}
-              </button>
-            </span>
+            {canSubmit ? (
+              <span className="tip" data-tip={t('task.submitHint')}>
+                <button className="btn-run" onClick={submit} disabled={busy}>
+                  {isPending && <span className="spinner" aria-hidden="true" />}
+                  {isPending ? t('task.submitting') : t('task.submit')}
+                </button>
+              </span>
+            ) : (language !== 'sql' || !hasTests) && (
+              <ManualSolveButton taskSlug={task.slug} language={language} className="btn-run" />
+            )}
           </div>
         </div>
         <div className="min-h-0 flex-1">
@@ -199,7 +235,7 @@ export function TaskWorkspace({ task, editorActions, adminActions }: { task: Tas
             language={language}
           />
         </div>
-        <RunConsole status={dry.status} result={dry.result} open={consoleOpen} onOpenChange={setConsoleOpen} />
+        <RunConsole status={dry.status} result={dry.result} isSQL={dry.isSQL} open={consoleOpen} onOpenChange={setConsoleOpen} />
       </section>
       <ConfirmDialog
         open={resetting}
@@ -207,7 +243,7 @@ export function TaskWorkspace({ task, editorActions, adminActions }: { task: Tas
         message={t('task.resetConfirm')}
         confirmLabel={t('task.resetAction')}
         onConfirm={() => {
-          setCode(language === 'java' ? task.javaTemplate : task.template)
+          setCode({ go: task.template, java: task.javaTemplate, sql: task.sqlTemplate }[language])
           setResetting(false)
         }}
         onCancel={() => setResetting(false)}

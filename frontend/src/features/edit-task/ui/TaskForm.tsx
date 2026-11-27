@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { buildHarness } from '@/entities/task'
 import { saveTask } from '@/shared/api/admin'
-import { normalizeSignature, type ApiTask, type Difficulty, type Signature, type TestCase } from '@/shared/api/content'
+import { isSQLTask, normalizeSignature, type ApiTask, type Difficulty, type Signature, type TestCase } from '@/shared/api/content'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { runGo, type RunResult } from '@/shared/api/run'
 import { useContent } from '@/shared/content/ContentContext'
@@ -24,6 +24,7 @@ const blank: Initial = {
   tests: [],
   complexity: null,
   template: null,
+  sqlSetup: null,
   timeLimitSec: null,
 }
 
@@ -82,6 +83,7 @@ function Form({
   const [t, setT] = useState(initial)
   const [testsText, setTestsText] = useState(() => JSON.stringify(initial.tests, null, 2))
   const [verify, setVerify] = useState<RunResult | 'running' | string | null>(null)
+  const isSQL = isSQLTask(t, categories)
 
   const set = <K extends keyof Initial>(k: K, v: Initial[K]) => setT((p) => ({ ...p, [k]: v }))
   const setSig = (p: Partial<Signature>) => set('signature', { ...t.signature, ...p })
@@ -104,6 +106,7 @@ function Form({
     commonMistakes: t.commonMistakes && t.commonMistakes.length > 0 ? t.commonMistakes : null,
     complexity: t.complexity && (t.complexity.time || t.complexity.space) ? t.complexity : null,
     template: t.template?.trim() ? t.template : null,
+    sqlSetup: t.sqlSetup?.trim() ? t.sqlSetup : null,
     signature: cleanSignature(t.signature),
   })
 
@@ -184,6 +187,10 @@ function Form({
         <BlockEditor initial={initial.description} onChange={(b: Block[]) => set('description', b)} />
       </Field>
 
+      <Field label="PostgreSQL setup (optional)" hint="Use CREATE TEMP TABLE and INSERT to set up sample data. This script runs before every query. A SQL category also enables PostgreSQL mode for tasks that need no setup.">
+        <textarea className="search font-mono text-sm" rows={6} value={t.sqlSetup ?? ''} onChange={(e) => set('sqlSetup', e.target.value)} spellCheck={false} />
+      </Field>
+
       <fieldset className="panel flex flex-col gap-3 p-4">
         <legend className="px-2 text-xs uppercase tracking-wider text-[var(--muted)]">Function signature (Go)</legend>
         <div className="grid gap-3 md:grid-cols-2">
@@ -244,7 +251,7 @@ function Form({
 
       <fieldset className="panel flex flex-col gap-3 p-4">
         <legend className="px-2 text-xs uppercase tracking-wider text-[var(--muted)]">Reference solution (optional)</legend>
-        <Field label="Go code">
+        <Field label={isSQL ? 'PostgreSQL query' : 'Go code'}>
           <textarea className="search font-mono text-sm" rows={12} value={t.solution ?? ''} onChange={(e) => set('solution', e.target.value)} spellCheck={false} />
         </Field>
         <div className="grid gap-3 md:grid-cols-2">
@@ -262,9 +269,9 @@ function Form({
           <BlockEditor initial={initial.commonMistakes ?? []} onChange={(b) => set('commonMistakes', b)} />
         </Field>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className="btn-ghost" disabled={!t.solution?.trim() || !!parsed.error || !parsed.tests?.length || verify === 'running'} onClick={runVerify}>
+          {!isSQL && <button type="button" className="btn-ghost" disabled={!t.solution?.trim() || !!parsed.error || !parsed.tests?.length || verify === 'running'} onClick={runVerify}>
             Verify solution against tests
-          </button>
+          </button>}
           {verify === 'running' && <span className="text-sm text-[var(--cyan)]">Running…</span>}
           {typeof verify === 'string' && verify !== 'running' && <span className="text-sm text-[var(--pink)]">{verify}</span>}
           {verify && typeof verify === 'object' && (
@@ -289,7 +296,7 @@ function Form({
               onChange={(e) => set('timeLimitSec', e.target.value === '' ? null : Math.max(1, Math.min(30, Math.round(Number(e.target.value)))))}
             />
           </Field>
-          <Field label="Starter code (leave empty to generate it from the signature)">
+          <Field label={isSQL ? 'Starter SQL (optional)' : 'Starter code (leave empty to generate it from the signature)'}>
             <textarea className="search font-mono text-sm" rows={8} value={t.template ?? ''} onChange={(e) => set('template', e.target.value)} spellCheck={false} />
           </Field>
         </div>

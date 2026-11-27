@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { highlightGo } from '@/shared/lib/highlight'
+import { highlight } from '@/shared/lib/highlight'
 import { RichBlocks } from '@/shared/ui'
 import type { TaskDef } from '../model/types'
 
@@ -35,7 +35,7 @@ export function ReferenceSolution({ task }: { task: TaskDef }) {
           </span>
         </div>
       )}
-      {task.solution && <pre className="code-block mb-6">{highlightGo(task.solution)}</pre>}
+      {task.solution && <pre className="code-block mb-6">{highlight(task.solution, task.isSQL ? 'sql' : 'go')}</pre>}
       {solutionNotes.length > 0 && <RichBlocks blocks={solutionNotes} />}
       {commonMistakes.length > 0 && (
         <section className="mt-6">

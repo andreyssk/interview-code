@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/app/interview-prep/internal/store"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -41,14 +42,15 @@ type runRequest struct {
 }
 
 type runResponse struct {
-	AttemptID  int64  `json:"attemptId,omitempty"`
-	Status     string `json:"status"` // passed | failed | compile | timeout
-	OK         bool   `json:"ok"`
-	Stage      string `json:"stage"` // "build" or "run"
-	Output     string `json:"output"`
-	ExitCode   int    `json:"exitCode"`
-	TimedOut   bool   `json:"timedOut"`
-	DurationMs int64  `json:"durationMs"`
+	AttemptID  int64      `json:"attemptId,omitempty"`
+	Status     string     `json:"status"` // passed | failed | compile | timeout
+	OK         bool       `json:"ok"`
+	Stage      string     `json:"stage"` // "build" or "run"
+	Output     string     `json:"output"`
+	ExitCode   int        `json:"exitCode"`
+	TimedOut   bool       `json:"timedOut"`
+	DurationMs int64      `json:"durationMs"`
+	SQL        *sqlResult `json:"sql,omitempty"`
 	// TimeLimitSec is the run limit that applied, so a timeout can say how long the program was allowed.
 	TimeLimitSec int `json:"timeLimitSec"`
 }
@@ -68,11 +70,14 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 type API struct {
-	store *store.Store
-	limit *limiter
+	store     *store.Store
+	limit     *limiter
+	sqlRunner *pgconn.Config
 }
 
-func New(s *store.Store) *API { return &API{store: s, limit: newLimiter()} }
+func New(s *store.Store, sqlRunner *pgconn.Config) *API {
+	return &API{store: s, limit: newLimiter(), sqlRunner: sqlRunner}
+}
 
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -98,7 +103,10 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/sessions/{id}/rating", a.rateSessionItem)
 	mux.HandleFunc("DELETE /api/sessions/{id}", a.deleteSession)
 	mux.HandleFunc("POST /api/run", a.run)
+	mux.HandleFunc("POST /api/run/sql", a.runSQL)
+	mux.HandleFunc("GET /api/sql/tables", a.sqlTables)
 	mux.HandleFunc("POST /api/tasks/{slug}/saved", a.saveSolution)
+	mux.HandleFunc("POST /api/tasks/{slug}/manual-solves", a.manualSolve)
 	mux.HandleFunc("GET /api/content", a.content)
 	mux.HandleFunc("GET /api/sources/{slug}/icon", a.sourceIcon)
 	mux.HandleFunc("GET /api/stats", a.stats)
@@ -245,6 +253,34 @@ func (a *API) stats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, stats)
 }
 
+func (a *API) manualSolve(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	if slug == "" || len(slug) > maxSlug {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid slug"})
+		return
+	}
+	var in struct {
+		Language string `json:"language"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if in.Language != "go" && in.Language != "java" && in.Language != "sql" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "language must be go, java or sql"})
+		return
+	}
+	err := a.store.AddManualSolve(r.Context(), currentUser(r).ID, slug, in.Language)
+	if errors.Is(err, store.ErrNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "task unavailable for manual solving in this language"})
+		return
+	}
+	if err != nil {
+		fail(w, err, "record manual solve")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a *API) attempts(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	if slug == "" || len(slug) > maxSlug {
@@ -343,8 +379,8 @@ func (a *API) saveSolution(w http.ResponseWriter, r *http.Request) {
 	if in.Language == "" {
 		in.Language = "go"
 	}
-	if in.Language != "go" && in.Language != "java" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "language must be go or java"})
+	if in.Language != "go" && in.Language != "java" && in.Language != "sql" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "language must be go, java or sql"})
 		return
 	}
 	saved, err := a.store.AddAttempt(r.Context(), store.Attempt{

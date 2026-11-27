@@ -43,7 +43,7 @@ export interface Category {
   glyph: string
   /** CSS color used for the tile's neon glow */
   color: string
-  /** Japanese label shown as decor in the Tokyo theme */
+  /** Japanese label */
   jp: string
   position: number
 }
@@ -81,7 +81,7 @@ export interface ApiTask {
   solutionNotes: Block[] | null
   /** Typical mistakes, shown as their own block on the solution tab */
   commonMistakes: Block[] | null
-  /** Reference solution (Go) */
+  /** Reference solution source */
   solution: string | null
   /** Empty ({}) for tasks that are not "write a function" (SQL, code review, …) */
   signature: Partial<Signature>
@@ -89,9 +89,14 @@ export interface ApiTask {
   complexity: { time: string; space: string } | null
   /** Overrides the generated starter code */
   template: string | null
+  /** SQL that creates and seeds temporary tables for each run */
+  sqlSetup?: string | null
   /** How long a run may take, in seconds; null = the server default (`Content.defaultTimeLimitSec`) */
   timeLimitSec: number | null
 }
+
+export const isSQLTask = (task: Pick<ApiTask, 'categories' | 'sqlSetup'>, categories: Category[]) =>
+  Boolean(task.sqlSetup) || task.categories.some((slug) => slug === 'sql' || categories.some((c) => c.slug === slug && c.section === 'sql'))
 
 export interface ApiArticle {
   slug: string

@@ -11,7 +11,7 @@ import { MoveTasksDialog } from './MoveTasksDialog'
 export function TaskBrowser({ category }: { category: string }) {
   const { t } = useTranslation()
   const { q, difficulty, company, source, status } = useTaskFilters()
-  const { isSolved } = useTaskStats()
+  const { isSolved, counts } = useTaskStats()
   const tasks = useTasks()
   const companies = useCompanies()
   const categories = useCategories()
@@ -114,7 +114,7 @@ export function TaskBrowser({ category }: { category: string }) {
                       }}
                     />
                   )}
-                  <div className="min-w-0 flex-1"><TaskCard task={task} solved={isSolved(task.slug)} /></div>
+                  <div className="min-w-0 flex-1"><TaskCard task={task} solveCount={counts(task.slug).passed} /></div>
                 </li>
               )
             })}

@@ -172,7 +172,7 @@ export function TaxonomyAdmin() {
               <Field label="Tile glyph" hint="A short symbol">
                 <input className="search" value={d.glyph} onChange={(e) => set({ glyph: e.target.value })} />
               </Field>
-              <Field label="Japanese label" hint="Decor in the Tokyo theme">
+              <Field label="Japanese label">
                 <input className="search" value={d.jp} onChange={(e) => set({ jp: e.target.value })} />
               </Field>
               <Field label="Glow color">

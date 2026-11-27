@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { applyTheme, currentTheme, themes, type Theme } from '@/shared/lib/theme'
 
-// Theme names are proper names, so they are not translated.
-const LABELS: Record<Theme, string> = { tokyo: 'Tokyo', depressive: 'Depressive', cozy: 'Cozy', apple: 'Apple', 'apple-dark': 'Apple Dark', android: 'Android', jetbrains: 'JetBrains' }
+const LABELS: Record<Theme, string> = { light: 'Light', dark: 'Dark' }
 
 export function ThemeSwitcher() {
   const { t } = useTranslation()

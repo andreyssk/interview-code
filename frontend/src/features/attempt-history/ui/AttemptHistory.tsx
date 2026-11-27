@@ -53,7 +53,8 @@ export function AttemptHistory({ taskSlug, onRestore, renderActions }: Props) {
             <StatusTag status={a.status} />
             <span className="text-[var(--muted)]">{new Date(a.createdAt).toLocaleString(i18n.language)}</span>
             {a.language === 'java' && <span className="tag neon-amber">Java</span>}
-            {a.status !== 'saved' && <span className="text-[var(--muted)]">{a.durationMs} ms</span>}
+            {a.language === 'sql' && <span className="tag neon-cyan">SQL</span>}
+            {a.status !== 'saved' && a.status !== 'manual' && <span className="text-[var(--muted)]">{a.durationMs} ms</span>}
             {a.solveTimeMs !== null && (
               <span className="flex items-center gap-1.5">
                 <span className="tag neon-cyan" title={t('timer.solveTime')}>
@@ -70,10 +71,14 @@ export function AttemptHistory({ taskSlug, onRestore, renderActions }: Props) {
               </span>
             )}
             <span className="ml-auto flex flex-wrap items-center gap-2">
-              {renderActions?.(a)}
-              <button className="btn-ghost" onClick={() => setOpen(open === a.id ? null : a.id)}>
-                {open === a.id ? t('attempts.hideCode') : t('attempts.showCode')}
-              </button>
+              {a.status !== 'manual' && (
+                <>
+                  {renderActions?.(a)}
+                  <button className="btn-ghost" onClick={() => setOpen(open === a.id ? null : a.id)}>
+                    {open === a.id ? t('attempts.hideCode') : t('attempts.showCode')}
+                  </button>
+                </>
+              )}
               <button
                 className="btn-danger"
                 disabled={remove.isPending}

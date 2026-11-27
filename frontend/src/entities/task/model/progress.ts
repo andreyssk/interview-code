@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { fetchStats } from '@/shared/api/attempts'
 import { queryKeys } from '@/shared/api/queryKeys'
 
-/** Per-task results from the backend: a task is solved once any attempt passed. */
+/** Per-task results from the backend, including verified passes and manual solves. */
 export function useTaskStats() {
   const { data } = useQuery({ queryKey: queryKeys.stats, queryFn: fetchStats })
   const bySlug = new Map((data ?? []).map((s) => [s.taskSlug, s]))

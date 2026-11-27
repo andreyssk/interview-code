@@ -12,13 +12,15 @@ export interface TaskDef extends Omit<ApiTask, 'leetcodeUrl' | 'solutionNotes' |
   leetcodeUrl?: string
   solutionNotes: Block[]
   commonMistakes: Block[]
-  /** Reference solution source (Go), when the task has one */
+  /** Reference solution source, when the task has one */
   solution?: string
   complexity?: { time: string; space: string }
   /** Starter code shown in the editor (package main) */
   template: string
   /** Starter code for the Java editor, generated from the signature */
   javaTemplate: string
+  isSQL: boolean
+  sqlTemplate: string
   /** Generated Go file with main() that runs the solution against `tests`; exit code != 0 means failure */
   harness: string
 }

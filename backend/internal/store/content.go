@@ -69,6 +69,7 @@ type Task struct {
 	Tests          json.RawMessage `json:"tests"`
 	Complexity     json.RawMessage `json:"complexity"`
 	Template       *string         `json:"template"`
+	SQLSetup       *string         `json:"sqlSetup,omitempty"`
 	// TimeLimitSec caps how long the program may run; nil means the server default (see Content.DefaultTimeLimitSec).
 	TimeLimitSec *int `json:"timeLimitSec"`
 	// Section is only read on save: where to put categories this task mentions that do not exist yet.
@@ -149,7 +150,7 @@ func (s *Store) Content(ctx context.Context) (Content, error) {
 
 	rows, err = s.pool.Query(ctx, `
 		SELECT t.slug, t.number, t.title, t.difficulty, t.leetcode_url, t.description, t.solution_notes, t.common_mistakes, t.solution,
-		       t.signature, t.tests, t.complexity, t.template, t.time_limit_sec,
+		       t.signature, t.tests, t.complexity, t.template, t.time_limit_sec, t.sql_setup,
 		       COALESCE((SELECT array_agg(category_slug ORDER BY category_slug) FROM task_categories WHERE task_id = t.id), '{}'),
 		       COALESCE((SELECT array_agg(company_slug ORDER BY company_slug) FROM task_companies WHERE task_id = t.id), '{}'),
 		       COALESCE((SELECT array_agg(source_slug ORDER BY source_slug) FROM task_sources WHERE task_id = t.id), '{}')
@@ -160,7 +161,7 @@ func (s *Store) Content(ctx context.Context) (Content, error) {
 	for rows.Next() {
 		var x Task
 		if err := rows.Scan(&x.Slug, &x.Number, &x.Title, &x.Difficulty, &x.LeetcodeURL, &x.Description, &x.SolutionNotes, &x.CommonMistakes, &x.Solution,
-			&x.Signature, &x.Tests, &x.Complexity, &x.Template, &x.TimeLimitSec, &x.Categories, &x.Companies, &x.Sources); err != nil {
+			&x.Signature, &x.Tests, &x.Complexity, &x.Template, &x.TimeLimitSec, &x.SQLSetup, &x.Categories, &x.Companies, &x.Sources); err != nil {
 			rows.Close()
 			return c, err
 		}
@@ -238,16 +239,17 @@ func (s *Store) UpsertTask(ctx context.Context, t Task) error {
 		}
 		var id int64
 		err := tx.QueryRow(ctx, `
-			INSERT INTO tasks (slug, number, title, difficulty, description, solution_notes, common_mistakes, solution, signature, tests, complexity, leetcode_url, template, time_limit_sec)
-			VALUES ($1, COALESCE($2::int, nextval('tasks_number_seq')), $3, $4, $5, $6, $13, $7, $8, $9, $10, $11, $12, $14)
+			INSERT INTO tasks (slug, number, title, difficulty, description, solution_notes, common_mistakes, solution, signature, tests, complexity, leetcode_url, template, time_limit_sec, sql_setup)
+			VALUES ($1, COALESCE($2::int, nextval('tasks_number_seq')), $3, $4, $5, $6, $13, $7, $8, $9, $10, $11, $12, $14, $15)
 			ON CONFLICT (slug) DO UPDATE SET
 			  number = COALESCE($2::int, tasks.number), title = EXCLUDED.title, difficulty = EXCLUDED.difficulty,
 			  description = EXCLUDED.description, solution_notes = EXCLUDED.solution_notes, common_mistakes = EXCLUDED.common_mistakes, solution = EXCLUDED.solution,
 			  signature = EXCLUDED.signature, tests = EXCLUDED.tests, complexity = EXCLUDED.complexity,
-			  leetcode_url = EXCLUDED.leetcode_url, template = EXCLUDED.template, time_limit_sec = EXCLUDED.time_limit_sec, updated_at = now()
+			  leetcode_url = EXCLUDED.leetcode_url, template = EXCLUDED.template, time_limit_sec = EXCLUDED.time_limit_sec,
+			  sql_setup = EXCLUDED.sql_setup, updated_at = now()
 			RETURNING id`,
 			t.Slug, number, t.Title, t.Difficulty, t.Description, nilIfNull(t.SolutionNotes), t.Solution, t.Signature, t.Tests,
-			nilIfNull(t.Complexity), t.LeetcodeURL, t.Template, nilIfNull(t.CommonMistakes), t.TimeLimitSec).Scan(&id)
+			nilIfNull(t.Complexity), t.LeetcodeURL, t.Template, nilIfNull(t.CommonMistakes), t.TimeLimitSec, t.SQLSetup).Scan(&id)
 		if err != nil {
 			return err
 		}
@@ -415,6 +417,21 @@ func (s *Store) TaskExists(ctx context.Context, slug string) (bool, error) {
 type TaskRunInfo struct {
 	TestCount    int
 	TimeLimitSec *int // nil = default
+}
+
+// SQLTaskRunInfo returns the setup script and time limit for a SQL task.
+func (s *Store) SQLTaskRunInfo(ctx context.Context, slug string) (setup string, limit *int, err error) {
+	err = s.pool.QueryRow(ctx, `
+		SELECT COALESCE(t.sql_setup, ''), t.time_limit_sec
+		FROM tasks t
+		WHERE t.slug = $1 AND (t.sql_setup IS NOT NULL OR EXISTS (
+			SELECT 1 FROM task_categories tc JOIN categories c ON c.slug = tc.category_slug
+			WHERE tc.task_id = t.id AND (c.slug = 'sql' OR c.section_slug = 'sql')
+		))`, slug).Scan(&setup, &limit)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return
 }
 
 // TaskRunInfo looks a task up by slug; found is false when there is no such task.

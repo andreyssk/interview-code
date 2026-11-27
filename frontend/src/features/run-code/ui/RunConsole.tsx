@@ -11,6 +11,7 @@ const MIN_ABOVE = 140 // always leave this much of the editor visible
 interface Props {
   status: RunStatus
   result?: RunResult
+  isSQL: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
 }
@@ -19,7 +20,7 @@ interface Props {
  * The console under the editor: a bar that is always there, and a body with the output that opens by itself when
  * a run finishes. The body scrolls, and the bar above it can be dragged (or moved with the arrow keys) to resize it.
  */
-export function RunConsole({ status, result, open, onOpenChange }: Props) {
+export function RunConsole({ status, result, isSQL, open, onOpenChange }: Props) {
   const { t } = useTranslation()
   const [height, setHeight] = usePersistentState('console-height', 220)
   const root = useRef<HTMLDivElement>(null)
@@ -57,11 +58,11 @@ export function RunConsole({ status, result, open, onOpenChange }: Props) {
 
   const summary =
     status === 'running'
-      ? t('task.compiling')
+      ? t(isSQL ? 'task.running' : 'task.compiling')
       : status === 'error'
         ? t('task.runnerError')
         : result
-          ? t(`status.${status}`, { ms: result.durationMs, sec: result.timeLimitSec })
+          ? t(isSQL && result.ok ? 'task.sqlCompleted' : `status.${status}`, { ms: result.durationMs, sec: result.timeLimitSec })
           : ''
 
   return (
@@ -96,9 +97,33 @@ export function RunConsole({ status, result, open, onOpenChange }: Props) {
       {open && (
         <div className="min-h-0 flex-1 overflow-auto px-3 pb-3">
           {status === 'running' ? (
-            <p className="text-[var(--cyan)]">{t('task.compiling')}</p>
+            <p className="text-[var(--cyan)]">{t(isSQL ? 'task.running' : 'task.compiling')}</p>
           ) : status === 'error' ? (
             <p className="text-[var(--pink)]">{t('task.runnerError')}</p>
+          ) : result?.sql ? (
+            <>
+              <div className="overflow-x-auto">
+                <table aria-label={t('task.sqlResults')} className="w-full border-collapse text-left font-mono text-sm">
+                  <thead>
+                    <tr>{result.sql.columns.map((column, i) => (
+                      <th key={i} scope="col" className="border border-[var(--border)] px-3 py-1.5">{column}</th>
+                    ))}</tr>
+                  </thead>
+                  <tbody>
+                    {result.sql.rows.map((row, i) => (
+                      <tr key={i}>{row.map((value, j) => (
+                        <td key={j} className="whitespace-pre-wrap border border-[var(--border)] px-3 py-1.5">
+                          {value === null ? <span className="italic text-[var(--muted)]">NULL</span> : value}
+                        </td>
+                      ))}</tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-2 text-sm text-[var(--muted)]">
+                {t(result.sql.truncated ? 'task.sqlRowsTruncated' : 'task.sqlRows', { count: result.sql.rows.length })}
+              </p>
+            </>
           ) : result ? (
             <pre className="console-output">{result.output || t('task.noOutput')}</pre>
           ) : (

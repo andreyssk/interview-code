@@ -14,7 +14,7 @@ export function CompanyPage() {
   const { t } = useTranslation()
   const { slug = '' } = useParams()
   const company = useCompanies().find((c) => c.slug === slug)
-  const { isSolved } = useTaskStats()
+  const { counts } = useTaskStats()
   const tasks = useTasks().filter((x) => x.companies.includes(slug))
   const questions = useQuestions().filter((x) => x.companies.includes(slug))
   const quizzes = useQuizzes().filter((x) => x.companies.includes(slug))
@@ -81,7 +81,7 @@ export function CompanyPage() {
         <ul className="flex flex-col gap-1.5">
           {tasks.map((task) => (
             <li key={task.slug}>
-              <TaskCard task={task} solved={isSolved(task.slug)} />
+              <TaskCard task={task} solveCount={counts(task.slug).passed} />
             </li>
           ))}
         </ul>
