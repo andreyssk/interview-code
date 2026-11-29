@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -34,7 +36,9 @@ type Question struct {
 	Subcat     *string             `json:"subcategory"` // optional, only together with a category
 	Companies  []string            `json:"companies"`   // derived from encounters
 	Encounters []QuestionEncounter `json:"encounters"`
+	FollowUps  []string            `json:"followUps"`
 	Answer     json.RawMessage     `json:"answer"` // rich blocks
+	UpdatedAt  time.Time           `json:"updatedAt"`
 }
 
 func (q *Question) deriveCompanies() {
@@ -84,7 +88,7 @@ func (s *Store) QuestionSubcategories(ctx context.Context) ([]QuestionSubcategor
 
 func (s *Store) Questions(ctx context.Context) ([]Question, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT q.id, q.title, q.category_slug, q.subcategory_slug, q.answer,
+		SELECT q.id, q.title, q.category_slug, q.subcategory_slug, q.answer, q.updated_at, q.follow_ups,
 		       (SELECT jsonb_agg(jsonb_build_object('source', source, 'company', company_slug) ORDER BY position)
 		        FROM question_encounters WHERE question_id = q.id)
 		FROM questions q ORDER BY q.id`)
@@ -95,7 +99,7 @@ func (s *Store) Questions(ctx context.Context) ([]Question, error) {
 	out := []Question{}
 	for rows.Next() {
 		var q Question
-		if err := rows.Scan(&q.ID, &q.Title, &q.Category, &q.Subcat, &q.Answer, &q.Encounters); err != nil {
+		if err := rows.Scan(&q.ID, &q.Title, &q.Category, &q.Subcat, &q.Answer, &q.UpdatedAt, &q.FollowUps, &q.Encounters); err != nil {
 			return nil, err
 		}
 		q.deriveCompanies()
@@ -136,7 +140,7 @@ func (s *Store) DeleteQuestionSubcategory(ctx context.Context, slug string) erro
 	return s.deleteBySlug(ctx, "question_subcategories", slug)
 }
 
-// SaveQuestion creates a question (ID 0) or replaces an existing one and its encounters.
+// SaveQuestion creates a question (ID 0) or updates it and its encounters. A nil FollowUps leaves existing follow-ups intact.
 func (s *Store) SaveQuestion(ctx context.Context, q Question) (Question, error) {
 	if len(q.Encounters) == 0 {
 		q.Encounters = []QuestionEncounter{{}}
@@ -144,19 +148,22 @@ func (s *Store) SaveQuestion(ctx context.Context, q Question) (Question, error) 
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if q.ID == 0 {
 			if err := tx.QueryRow(ctx,
-				`INSERT INTO questions (title, answer, category_slug, subcategory_slug) VALUES ($1, $2, $3, $4) RETURNING id`,
-				q.Title, q.Answer, q.Category, q.Subcat).Scan(&q.ID); err != nil {
+				`INSERT INTO questions (title, answer, category_slug, subcategory_slug, follow_ups)
+				 VALUES ($1, $2, $3, $4, COALESCE($5::text[], '{}')) RETURNING id, updated_at, follow_ups`,
+				q.Title, q.Answer, q.Category, q.Subcat, q.FollowUps).Scan(&q.ID, &q.UpdatedAt, &q.FollowUps); err != nil {
 				return err
 			}
 		} else {
-			tag, err := tx.Exec(ctx,
-				`UPDATE questions SET title = $2, answer = $3, category_slug = $4, subcategory_slug = $5, updated_at = now() WHERE id = $1`,
-				q.ID, q.Title, q.Answer, q.Category, q.Subcat)
+			err := tx.QueryRow(ctx,
+				`UPDATE questions SET title = $2, answer = $3, category_slug = $4, subcategory_slug = $5,
+				 follow_ups = COALESCE($6::text[], follow_ups), updated_at = now()
+				 WHERE id = $1 RETURNING updated_at, follow_ups`,
+				q.ID, q.Title, q.Answer, q.Category, q.Subcat, q.FollowUps).Scan(&q.UpdatedAt, &q.FollowUps)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
 			if err != nil {
 				return err
-			}
-			if tag.RowsAffected() == 0 {
-				return ErrNotFound
 			}
 			if _, err := tx.Exec(ctx, `DELETE FROM question_encounters WHERE question_id = $1`, q.ID); err != nil {
 				return err

@@ -352,6 +352,15 @@ func validateQuestion(q *store.Question) error {
 	if err := validateBlocks("answer", q.Answer, true); err != nil {
 		return err
 	}
+	for i, followUp := range q.FollowUps {
+		q.FollowUps[i] = strings.TrimSpace(followUp)
+		if strings.ContainsRune(q.FollowUps[i], '\x00') {
+			return fmt.Errorf("follow-up question %d contains a null character", i+1)
+		}
+		if err := checkText(fmt.Sprintf("follow-up question %d", i+1), q.FollowUps[i], maxTitleLen); err != nil {
+			return err
+		}
+	}
 	if q.Category != nil && *q.Category == "" {
 		q.Category = nil
 	}

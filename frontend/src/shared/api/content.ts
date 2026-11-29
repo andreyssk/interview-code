@@ -143,16 +143,20 @@ export interface Question {
   subcategory: string | null
   companies: string[]
   encounters: QuestionEncounter[]
+  followUps: string[]
   answer: Block[]
+  updatedAt: string | null
 }
 
-type ApiQuestion = Omit<Question, 'companies' | 'encounters'> & {
+type ApiQuestion = Omit<Question, 'companies' | 'encounters' | 'followUps' | 'updatedAt'> & {
   companies?: string[] | null
   encounters?: QuestionEncounter[] | null
   sources?: string[] | null
+  followUps?: string[] | null
+  updatedAt?: string | null
 }
 
-function normalizeQuestion({ companies, encounters, sources, ...question }: ApiQuestion): Question {
+function normalizeQuestion({ companies, encounters, sources, followUps, updatedAt, ...question }: ApiQuestion): Question {
   // Older servers send independent tags. Use the same conversion as the database migration.
   const tags = companies ?? []
   const records = encounters?.length ? encounters : [
@@ -163,6 +167,8 @@ function normalizeQuestion({ companies, encounters, sources, ...question }: ApiQ
     ...question,
     companies: tags,
     encounters: records.length ? records : [{ source: '', company: null }],
+    followUps: followUps ?? [],
+    updatedAt: updatedAt ?? null,
   }
 }
 
@@ -184,7 +190,10 @@ export interface Quiz {
   stages: QuizStage[]
   companies: string[]
   sources: string[]
+  updatedAt: string | null
 }
+
+type ApiQuiz = Omit<Quiz, 'updatedAt'> & { updatedAt?: string | null }
 
 export interface Content {
   sections: Section[]
@@ -206,7 +215,7 @@ export interface Content {
  * degrades to "nothing there" instead of crashing the pages that read it.
  */
 export const fetchContent = () =>
-  request<Partial<Omit<Content, 'questions'> & { questions: ApiQuestion[] }>>('/api/content').then(
+  request<Partial<Omit<Content, 'questions' | 'quizzes'> & { questions: ApiQuestion[]; quizzes: ApiQuiz[] }>>('/api/content').then(
     (c): Content => ({
       sections: c.sections ?? [],
       categories: c.categories ?? [],
@@ -217,7 +226,7 @@ export const fetchContent = () =>
       questionCategories: c.questionCategories ?? [],
       questionSubcategories: c.questionSubcategories ?? [],
       questions: (c.questions ?? []).map(normalizeQuestion),
-      quizzes: (c.quizzes ?? []).map((q) => ({ ...q, sources: q.sources ?? [] })),
+      quizzes: (c.quizzes ?? []).map((q) => ({ ...q, sources: q.sources ?? [], updatedAt: q.updatedAt ?? null })),
       defaultTimeLimitSec: c.defaultTimeLimitSec ?? 5,
     }),
   )

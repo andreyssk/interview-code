@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
-import { useQuestions, type Question } from '@/entities/question'
+import { QuestionFollowUps, useQuestions, type Question } from '@/entities/question'
 import { useQuizzes, type Quiz } from '@/entities/quiz'
 import { SessionSummary } from '@/features/study-session'
 import { queryKeys } from '@/shared/api/queryKeys'
@@ -125,6 +125,7 @@ function Card({ item, kind, busy, onRate }: { item: Question | Quiz; kind: Study
   return (
     <div className="panel flex flex-col gap-4 p-5">
       <h1 className="text-xl font-semibold">{question ? question.title : quiz!.title || t('quizzes.defaultPrompt')}</h1>
+      {question && <QuestionFollowUps followUps={question.followUps} />}
       {question && revealed && (
         <div className="border-t border-[var(--border)] pt-4 text-lg">
           <RichBlocks blocks={question.answer} />

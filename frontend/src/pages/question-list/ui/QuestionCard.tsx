@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { CompanyTag } from '@/entities/task'
-import { QuestionFrequency, type Question } from '@/entities/question'
+import { QuestionFollowUps, QuestionFrequency, type Question } from '@/entities/question'
 import { useAuth } from '@/shared/auth/AuthContext'
 import { Chevron, Icon, RichBlocks } from '@/shared/ui'
 import { QuestionEncounters } from './QuestionEncounters'
@@ -55,6 +55,7 @@ export function QuestionCard({ question, defaultOpen = false }: { question: Ques
       {open && (
         <div className="border-t border-[var(--border)] px-5 py-4">
           <RichBlocks blocks={question.answer} />
+          <QuestionFollowUps followUps={question.followUps} />
           <QuestionEncounters encounters={question.encounters} />
         </div>
       )}

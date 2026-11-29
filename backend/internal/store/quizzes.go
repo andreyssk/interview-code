@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -22,11 +23,12 @@ type Quiz struct {
 	Stages    []QuizStage `json:"stages"`
 	Companies []string    `json:"companies"`
 	Sources   []string    `json:"sources"`
+	UpdatedAt time.Time   `json:"updatedAt"`
 }
 
 func (s *Store) Quizzes(ctx context.Context) ([]Quiz, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT q.id, q.title, q.language,
+		SELECT q.id, q.title, q.language, q.updated_at,
 		       COALESCE((SELECT array_agg(company_slug ORDER BY company_slug) FROM quiz_companies WHERE quiz_id = q.id), '{}'),
 		       COALESCE((SELECT array_agg(source_slug ORDER BY source_slug) FROM quiz_sources WHERE quiz_id = q.id), '{}')
 		FROM quizzes q ORDER BY q.id`)
@@ -38,7 +40,7 @@ func (s *Store) Quizzes(ctx context.Context) ([]Quiz, error) {
 	byID := map[int64]int{}
 	for rows.Next() {
 		var q Quiz
-		if err := rows.Scan(&q.ID, &q.Title, &q.Language, &q.Companies, &q.Sources); err != nil {
+		if err := rows.Scan(&q.ID, &q.Title, &q.Language, &q.UpdatedAt, &q.Companies, &q.Sources); err != nil {
 			return nil, err
 		}
 		q.Stages = []QuizStage{}
@@ -66,25 +68,25 @@ func (s *Store) Quizzes(ctx context.Context) ([]Quiz, error) {
 	return out, srows.Err()
 }
 
-// SaveQuiz creates a quiz (ID 0) or replaces an existing one, and returns its ID.
-func (s *Store) SaveQuiz(ctx context.Context, q Quiz) (int64, error) {
+// SaveQuiz creates a quiz (ID 0) or replaces an existing one and returns the saved quiz.
+func (s *Store) SaveQuiz(ctx context.Context, q Quiz) (Quiz, error) {
 	id := q.ID
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if id == 0 {
 			if err := tx.QueryRow(ctx,
-				`INSERT INTO quizzes (title, language) VALUES ($1, $2) RETURNING id`,
-				q.Title, q.Language).Scan(&id); err != nil {
+				`INSERT INTO quizzes (title, language) VALUES ($1, $2) RETURNING id, updated_at`,
+				q.Title, q.Language).Scan(&id, &q.UpdatedAt); err != nil {
 				return err
 			}
 		} else {
-			tag, err := tx.Exec(ctx,
-				`UPDATE quizzes SET title = $2, language = $3, updated_at = now() WHERE id = $1`,
-				id, q.Title, q.Language)
+			err := tx.QueryRow(ctx,
+				`UPDATE quizzes SET title = $2, language = $3, updated_at = now() WHERE id = $1 RETURNING updated_at`,
+				id, q.Title, q.Language).Scan(&q.UpdatedAt)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
 			if err != nil {
 				return err
-			}
-			if tag.RowsAffected() == 0 {
-				return ErrNotFound
 			}
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM quiz_stages WHERE quiz_id = $1`, id); err != nil {
@@ -109,10 +111,11 @@ func (s *Store) SaveQuiz(ctx context.Context, q Quiz) (int64, error) {
 		_, err := tx.Exec(ctx, `INSERT INTO quiz_sources (quiz_id, source_slug) SELECT $1, unnest($2::text[])`, id, q.Sources)
 		return err
 	})
-	if errors.Is(err, ErrNotFound) {
-		return 0, err
+	if err != nil {
+		return Quiz{}, refError(err)
 	}
-	return id, refError(err)
+	q.ID = id
+	return q, nil
 }
 
 func (s *Store) DeleteQuiz(ctx context.Context, id int64) error {

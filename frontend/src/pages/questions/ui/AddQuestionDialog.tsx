@@ -1,8 +1,8 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { EncounterFields, type QuestionEncounter } from '@/entities/question'
-import { saveQuestion, saveQuestionCategory } from '@/shared/api/admin'
+import { EncounterFields, FollowUpFields, type QuestionEncounter } from '@/entities/question'
+import { createCompanyMutationKey, saveQuestion, saveQuestionCategory } from '@/shared/api/admin'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { slugify } from '@/shared/lib/slugify'
 import { useContent } from '@/shared/content/ContentContext'
@@ -21,13 +21,14 @@ export function AddQuestionDialog({ onClose, initialCategory = '', initialCompan
   const [category, setCategory] = useState(initialCategory)
   const [subcategory, setSubcategory] = useState('')
   const [encounters, setEncounters] = useState<QuestionEncounter[]>([{ source: '', company: initialCompany }])
+  const [followUps, setFollowUps] = useState<string[]>([])
   const [answer, setAnswer] = useState<Block[]>([{ p: '' }])
   const [newCategory, setNewCategory] = useState('')
   const subs = category ? questionSubcategories.filter((c) => c.category === category) : []
 
   const save = useMutation({
     mutationFn: () =>
-      saveQuestion({ title: title.trim(), category: category || null, subcategory: subcategory || null, encounters, answer }),
+      saveQuestion({ title: title.trim(), category: category || null, subcategory: subcategory || null, encounters, followUps, answer }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.content })
       onClose()
@@ -51,7 +52,8 @@ export function AddQuestionDialog({ onClose, initialCategory = '', initialCompan
       setNewCategory('')
     },
   })
-  const canSave = title.trim() !== '' && !save.isPending
+  const creatingCompany = useIsMutating({ mutationKey: createCompanyMutationKey }) > 0
+  const canSave = title.trim() !== '' && !save.isPending && !creatingCompany
 
   return (
     <Modal open form title={t('questions.addTitle')} onClose={onClose}>
@@ -65,6 +67,7 @@ export function AddQuestionDialog({ onClose, initialCategory = '', initialCompan
         <Field label={t('questions.fieldQuestion')}>
           <textarea className="search resize-none" rows={2} value={title} onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))} autoFocus />
         </Field>
+        <FollowUpFields value={followUps} onChange={setFollowUps} />
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-4">
             <Field label={t('questions.category')}>

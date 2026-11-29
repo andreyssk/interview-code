@@ -93,6 +93,37 @@ func (a *API) adminPutCategory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, in)
 }
 
+func (a *API) adminCreateCompany(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string `json:"name"`
+		Slug string `json:"slug"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	in.Name = strings.TrimSpace(in.Name)
+	if err := checkText("name", in.Name, 60); err != nil {
+		badRequest(w, err.Error())
+		return
+	}
+	if strings.ContainsRune(in.Name, '\x00') {
+		badRequest(w, "name contains a null character")
+		return
+	}
+	// Leave room for a numeric suffix if the suggested slug is taken.
+	baseSlug := strings.TrimRight(in.Slug[:min(len(in.Slug), maxSlugLen-20)], "-")
+	if err := checkSlug("company", baseSlug); err != nil {
+		badRequest(w, err.Error())
+		return
+	}
+	company, err := a.store.FindOrCreateCompany(r.Context(), in.Name, baseSlug)
+	if err != nil {
+		saveFail(w, err, "create company")
+		return
+	}
+	writeJSON(w, http.StatusOK, company)
+}
+
 func (a *API) adminPutCompany(w http.ResponseWriter, r *http.Request) {
 	slug, ok := slugOf(w, r)
 	if !ok {
@@ -291,13 +322,12 @@ func (a *API) adminSaveQuiz(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err.Error())
 		return
 	}
-	id, err := a.store.SaveQuiz(r.Context(), in)
+	saved, err := a.store.SaveQuiz(r.Context(), in)
 	if err != nil {
 		saveFail(w, err, "save quiz")
 		return
 	}
-	in.ID = id
-	writeJSON(w, http.StatusOK, in)
+	writeJSON(w, http.StatusOK, saved)
 }
 
 func (a *API) adminDeleteQuiz(w http.ResponseWriter, r *http.Request) {
@@ -381,6 +411,7 @@ func (a *API) registerAdminContent(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/admin/quizzes/{id}", a.adminDeleteQuiz)
 	mux.HandleFunc("PUT /api/admin/sections/{slug}", a.adminPutSection)
 	mux.HandleFunc("PUT /api/admin/categories/{slug}", a.adminPutCategory)
+	mux.HandleFunc("POST /api/admin/companies", a.adminCreateCompany)
 	mux.HandleFunc("PUT /api/admin/companies/{slug}", a.adminPutCompany)
 	mux.HandleFunc("PUT /api/admin/sources/{slug}", a.adminPutSource)
 	mux.HandleFunc("PUT /api/admin/sources/{slug}/icon", a.adminPutSourceIcon)

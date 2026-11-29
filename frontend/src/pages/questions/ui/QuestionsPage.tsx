@@ -6,6 +6,7 @@ import { UNCATEGORIZED, useQuestionCategories, useQuestions } from '@/entities/q
 import { useCompanies } from '@/entities/task'
 import { QuestionCard } from '@/pages/question-list'
 import { useAuth } from '@/shared/auth/AuthContext'
+import { compareByLastUpdated } from '@/shared/lib/compareByLastUpdated'
 import { Icon, MultiSelect } from '@/shared/ui'
 import { AddQuestionDialog } from './AddQuestionDialog'
 
@@ -24,7 +25,8 @@ export function QuestionsPage() {
   const q = params.get('q') ?? ''
   const picked = list(params.get('category'))
   const pickedCompanies = list(params.get('company'))
-  const leastFrequentFirst = params.get('sort') === 'frequency-asc'
+  const requestedSort = params.get('sort')
+  const sort = requestedSort === 'frequency-asc' || requestedSort === 'updated-desc' ? requestedSort : ''
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params)
@@ -42,8 +44,12 @@ export function QuestionsPage() {
       (pickedCompanies.length === 0 || x.companies.some((c) => pickedCompanies.includes(c))) &&
       (!needle || [x.title, ...x.companies.map(nameOf)].some((s) => s.toLowerCase().includes(needle))),
   )
-  const direction = leastFrequentFirst ? 1 : -1
-  visible.sort((a, b) => direction * (a.encounters.length - b.encounters.length) || a.id - b.id)
+  if (sort === 'updated-desc') {
+    visible.sort(compareByLastUpdated)
+  } else {
+    const direction = sort === 'frequency-asc' ? 1 : -1
+    visible.sort((a, b) => direction * (a.encounters.length - b.encounters.length) || a.id - b.id)
+  }
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
   const page = Math.min(Math.max(1, Number(params.get('page')) || 1), pages)
   const shown = visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
@@ -133,14 +139,15 @@ export function QuestionsPage() {
           />
         </label>
         <label className="field">
-          <span>{t('questions.sort')}</span>
+          <span>{t('filters.sort')}</span>
           <select
             className="search"
-            value={leastFrequentFirst ? 'frequency-asc' : ''}
+            value={sort}
             onChange={(e) => set('sort', e.target.value)}
           >
             <option value="">{t('questions.mostFrequent')}</option>
             <option value="frequency-asc">{t('questions.leastFrequent')}</option>
+            <option value="updated-desc">{t('filters.lastUpdated')}</option>
           </select>
         </label>
         <div className="ml-auto" />

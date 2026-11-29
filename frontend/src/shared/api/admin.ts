@@ -23,6 +23,9 @@ export const deleteSection = (slug: string) => del(`/api/admin/sections/${slug}`
 export const saveCategory = (c: Category) => put<Category>(`/api/admin/categories/${c.slug}`, c)
 export const deleteCategory = (slug: string) => del(`/api/admin/categories/${slug}`)
 export const saveCompany = (c: Company) => put<Company>(`/api/admin/companies/${c.slug}`, c)
+export const createCompanyMutationKey = ['create-company'] as const
+export const createCompany = (name: string, slug: string) =>
+  request<Company>('/api/admin/companies', jsonInit('POST', { name, slug }))
 export const deleteCompany = (slug: string) => del(`/api/admin/companies/${slug}`)
 export const saveSource = (s: Pick<Source, 'slug' | 'name' | 'link'>) => put<Source>(`/api/admin/sources/${s.slug}`, s)
 export const deleteSource = (slug: string) => del(`/api/admin/sources/${slug}`)
@@ -35,15 +38,20 @@ export const saveQuestionCategory = (c: QuestionCategory) => put<QuestionCategor
 export const deleteQuestionCategory = (slug: string) => del(`/api/admin/question-categories/${slug}`)
 export const saveQuestionSubcategory = (c: QuestionSubcategory) => put<QuestionSubcategory>(`/api/admin/question-subcategories/${c.slug}`, c)
 export const deleteQuestionSubcategory = (slug: string) => del(`/api/admin/question-subcategories/${slug}`)
-export type QuestionDraft = Omit<Question, 'id' | 'companies'> & { id?: number }
+export type QuestionDraft = Omit<Question, 'id' | 'companies' | 'updatedAt'> & { id?: number }
 /** Creates a question (no id yet) or replaces an existing one. */
-export const saveQuestion = (q: QuestionDraft) =>
-  q.id ? put<Question>(`/api/admin/questions/${q.id}`, q) : request<Question>('/api/admin/questions', jsonInit('POST', q))
+export const saveQuestion = ({ id, title, category, subcategory, encounters, followUps, answer }: QuestionDraft) => {
+  const body = { title, category, subcategory, encounters, followUps: followUps.map((text) => text.trim()).filter(Boolean), answer }
+  return id ? put<Question>(`/api/admin/questions/${id}`, body) : request<Question>('/api/admin/questions', jsonInit('POST', body))
+}
 export const deleteQuestion = (id: number) => del(`/api/admin/questions/${id}`)
 
+export type QuizDraft = Omit<Quiz, 'id' | 'updatedAt'> & { id?: number }
 /** Creates a quiz (no id yet) or replaces an existing one. */
-export const saveQuiz = (q: Omit<Quiz, 'id'> & { id?: number }) =>
-  q.id ? put<Quiz>(`/api/admin/quizzes/${q.id}`, q) : request<Quiz>('/api/admin/quizzes', jsonInit('POST', q))
+export const saveQuiz = ({ id, title, language, stages, companies, sources }: QuizDraft) => {
+  const body = { title, language, stages, companies, sources }
+  return id ? put<Quiz>(`/api/admin/quizzes/${id}`, body) : request<Quiz>('/api/admin/quizzes', jsonInit('POST', body))
+}
 export const deleteQuiz = (id: number) => del(`/api/admin/quizzes/${id}`)
 
 export const fetchUsers = () => request<AdminUser[]>('/api/admin/users')

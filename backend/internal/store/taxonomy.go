@@ -2,11 +2,39 @@ package store
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"hash/fnv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
+
+// FindOrCreateCompany reuses a matching name. A slug collision never replaces an existing company.
+func (s *Store) FindOrCreateCompany(ctx context.Context, name, baseSlug string) (Company, error) {
+	for suffix := 1; ; suffix++ {
+		var company Company
+		err := s.pool.QueryRow(ctx, `
+			SELECT slug, name, tone, description FROM companies
+			WHERE lower(name) = lower($1) ORDER BY slug LIMIT 1`, name).
+			Scan(&company.Slug, &company.Name, &company.Tone, &company.Description)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return company, err
+		}
+
+		slug := baseSlug
+		if suffix > 1 {
+			slug = fmt.Sprintf("%s-%d", baseSlug, suffix)
+		}
+		err = s.pool.QueryRow(ctx, `
+			INSERT INTO companies (slug, name) VALUES ($1, $2)
+			ON CONFLICT (slug) DO NOTHING RETURNING slug, name, tone, description`, slug, name).
+			Scan(&company.Slug, &company.Name, &company.Tone, &company.Description)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return company, err
+		}
+	}
+}
 
 // defaultSection receives new categories when the uploaded JSON does not say which section they belong to.
 const defaultSection = "other"

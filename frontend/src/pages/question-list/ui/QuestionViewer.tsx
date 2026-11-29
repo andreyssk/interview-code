@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CompanyTag } from '@/entities/task'
-import type { Question } from '@/entities/question'
+import { QuestionFollowUps, type Question } from '@/entities/question'
 import { Icon, RichBlocks } from '@/shared/ui'
 import { QuestionEncounters } from './QuestionEncounters'
 
@@ -63,6 +63,7 @@ export function QuestionViewer({ question, fullscreen = false, onClose }: { ques
           <div className="text-lg">
             <RichBlocks blocks={question.answer} />
           </div>
+          <QuestionFollowUps followUps={question.followUps} />
           <QuestionEncounters encounters={question.encounters} />
         </div>
       </div>

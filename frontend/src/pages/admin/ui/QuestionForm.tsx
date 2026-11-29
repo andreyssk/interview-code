@@ -1,15 +1,15 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
-import { EncounterFields } from '@/entities/question'
-import { saveQuestion, type QuestionDraft } from '@/shared/api/admin'
+import { EncounterFields, FollowUpFields } from '@/entities/question'
+import { createCompanyMutationKey, saveQuestion, type QuestionDraft } from '@/shared/api/admin'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { useAuth } from '@/shared/auth/AuthContext'
 import { useContent } from '@/shared/content/ContentContext'
 import { Field, Icon, RichTextEditor } from '@/shared/ui'
 
 const blank: QuestionDraft = {
-  title: '', category: null, subcategory: null, encounters: [{ source: '', company: null }], answer: [{ p: '' }],
+  title: '', category: null, subcategory: null, encounters: [{ source: '', company: null }], followUps: [], answer: [{ p: '' }],
 }
 
 const AUTOSAVE_MS = 2000
@@ -70,9 +70,10 @@ function Form({ initial }: { initial: QuestionDraft }) {
     const timer = setTimeout(() => setSaved(false), 2500)
     return () => clearTimeout(timer)
   }, [saved])
-  const canSave = q.title.trim() !== '' && !save.isPending
+  const creatingCompany = useIsMutating({ mutationKey: createCompanyMutationKey }) > 0
+  const canSave = q.title.trim() !== '' && !save.isPending && !creatingCompany
 
-  // Autosave after 2 seconds without changes to the answer or encounters. Any further change restarts
+  // Autosave after 2 seconds without changes to the answer, encounters or follow-ups. Any further change restarts
   // the wait; a pending save or an empty title just postpones it.
   const [dirty, setDirty] = useState(false)
   const { mutate } = save
@@ -112,6 +113,13 @@ function Form({ initial }: { initial: QuestionDraft }) {
         <Field label="Question">
           <textarea className="search resize-none" rows={3} value={q.title} onChange={(e) => setQ({ ...q, title: e.target.value.replace(/\n/g, ' ') })} autoFocus />
         </Field>
+        <FollowUpFields
+          value={q.followUps}
+          onChange={(followUps) => {
+            setQ((p) => ({ ...p, followUps }))
+            setDirty(true)
+          }}
+        />
         <Field label="Category (optional)">
           <select className="search" value={q.category ?? ''} onChange={(e) => setQ({ ...q, category: e.target.value || null, subcategory: null })}>
             <option value="">none</option>
@@ -136,8 +144,8 @@ function Form({ initial }: { initial: QuestionDraft }) {
         )}
         <EncounterFields
           value={q.encounters}
-          onChange={(encounters) => {
-            setQ((p) => ({ ...p, encounters }))
+          onChange={(update) => {
+            setQ((p) => ({ ...p, encounters: update(p.encounters) }))
             setDirty(true)
           }}
         />

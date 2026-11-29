@@ -1,15 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { saveQuiz } from '@/shared/api/admin'
+import { saveQuiz, type QuizDraft } from '@/shared/api/admin'
 import type { Quiz, QuizStage } from '@/shared/api/content'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { useContent } from '@/shared/content/ContentContext'
 import { CodeEditor, CompanyMultiSelect, Field, MultiSelect } from '@/shared/ui'
 
-type Draft = Omit<Quiz, 'id'> & { id?: number }
 const blankStage: QuizStage = { code: '', answer: '', explanation: '' }
-const blank: Draft = { title: '', language: 'go', stages: [blankStage], companies: [], sources: [] }
+const blank: QuizDraft = { title: '', language: 'go', stages: [blankStage], companies: [], sources: [] }
 
 /** Create (/admin/quizzes/new) or edit (/admin/quizzes/edit/:id) a quiz. */
 export function QuizForm() {
@@ -20,7 +19,7 @@ export function QuizForm() {
   return <Form key={id ?? 'new'} initial={existing ?? blank} />
 }
 
-function Form({ initial }: { initial: Draft }) {
+function Form({ initial }: { initial: QuizDraft }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   // Where the edit link on the public page came from; the admin list otherwise.
@@ -28,7 +27,7 @@ function Form({ initial }: { initial: Draft }) {
   const back = typeof from === 'string' && from.startsWith('/') ? from : '/admin/quizzes'
   const { sources } = useContent()
   const [q, setQ] = useState(initial)
-  const set = (p: Partial<Draft>) => setQ((prev) => ({ ...prev, ...p }))
+  const set = (p: Partial<QuizDraft>) => setQ((prev) => ({ ...prev, ...p }))
 
   const save = useMutation({
     mutationFn: () => saveQuiz({ ...q, title: q.title.trim() }),
