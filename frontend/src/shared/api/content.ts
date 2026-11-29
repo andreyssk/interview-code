@@ -127,6 +127,11 @@ export interface QuestionSubcategory {
   position: number
 }
 
+export interface QuestionEncounter {
+  source: string
+  company: string | null
+}
+
 /**
  * An interview question with its rich-text answer. The category is optional; a subcategory only comes with a category.
  * No category means the implicit "Other" category, a category without a subcategory the implicit "Other" subcategory.
@@ -137,8 +142,28 @@ export interface Question {
   category: string | null
   subcategory: string | null
   companies: string[]
-  sources: string[]
+  encounters: QuestionEncounter[]
   answer: Block[]
+}
+
+type ApiQuestion = Omit<Question, 'companies' | 'encounters'> & {
+  companies?: string[] | null
+  encounters?: QuestionEncounter[] | null
+  sources?: string[] | null
+}
+
+function normalizeQuestion({ companies, encounters, sources, ...question }: ApiQuestion): Question {
+  // Older servers send independent tags. Use the same conversion as the database migration.
+  const tags = companies ?? []
+  const records = encounters?.length ? encounters : [
+    ...tags.map((company) => ({ source: '', company })),
+    ...(sources ?? []).map((source) => ({ source, company: null })),
+  ]
+  return {
+    ...question,
+    companies: tags,
+    encounters: records.length ? records : [{ source: '', company: null }],
+  }
 }
 
 /** One step of a quiz: a code snippet and what it prints / does; the answer is hidden behind a spoiler. */
@@ -181,7 +206,7 @@ export interface Content {
  * degrades to "nothing there" instead of crashing the pages that read it.
  */
 export const fetchContent = () =>
-  request<Partial<Content>>('/api/content').then(
+  request<Partial<Omit<Content, 'questions'> & { questions: ApiQuestion[] }>>('/api/content').then(
     (c): Content => ({
       sections: c.sections ?? [],
       categories: c.categories ?? [],
@@ -191,7 +216,7 @@ export const fetchContent = () =>
       articles: c.articles ?? [],
       questionCategories: c.questionCategories ?? [],
       questionSubcategories: c.questionSubcategories ?? [],
-      questions: (c.questions ?? []).map((q) => ({ ...q, sources: q.sources ?? [] })),
+      questions: (c.questions ?? []).map(normalizeQuestion),
       quizzes: (c.quizzes ?? []).map((q) => ({ ...q, sources: q.sources ?? [] })),
       defaultTimeLimitSec: c.defaultTimeLimitSec ?? 5,
     }),

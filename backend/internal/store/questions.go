@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -22,14 +22,30 @@ type QuestionSubcategory struct {
 	Position int    `json:"position"`
 }
 
+type QuestionEncounter struct {
+	Source  string  `json:"source"`
+	Company *string `json:"company"`
+}
+
 type Question struct {
-	ID        int64           `json:"id"`
-	Title     string          `json:"title"`
-	Category  *string         `json:"category"`    // optional
-	Subcat    *string         `json:"subcategory"` // optional, only together with a category
-	Companies []string        `json:"companies"`
-	Sources   []string        `json:"sources"`
-	Answer    json.RawMessage `json:"answer"` // rich blocks
+	ID         int64               `json:"id"`
+	Title      string              `json:"title"`
+	Category   *string             `json:"category"`    // optional
+	Subcat     *string             `json:"subcategory"` // optional, only together with a category
+	Companies  []string            `json:"companies"`   // derived from encounters
+	Encounters []QuestionEncounter `json:"encounters"`
+	Answer     json.RawMessage     `json:"answer"` // rich blocks
+}
+
+func (q *Question) deriveCompanies() {
+	q.Companies = []string{}
+	for _, encounter := range q.Encounters {
+		if encounter.Company != nil {
+			q.Companies = append(q.Companies, *encounter.Company)
+		}
+	}
+	slices.Sort(q.Companies)
+	q.Companies = slices.Compact(q.Companies)
 }
 
 func (s *Store) QuestionCategories(ctx context.Context) ([]QuestionCategory, error) {
@@ -69,8 +85,8 @@ func (s *Store) QuestionSubcategories(ctx context.Context) ([]QuestionSubcategor
 func (s *Store) Questions(ctx context.Context) ([]Question, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT q.id, q.title, q.category_slug, q.subcategory_slug, q.answer,
-		       COALESCE((SELECT array_agg(company_slug ORDER BY company_slug) FROM question_companies WHERE question_id = q.id), '{}'),
-		       COALESCE((SELECT array_agg(source_slug ORDER BY source_slug) FROM question_sources WHERE question_id = q.id), '{}')
+		       (SELECT jsonb_agg(jsonb_build_object('source', source, 'company', company_slug) ORDER BY position)
+		        FROM question_encounters WHERE question_id = q.id)
 		FROM questions q ORDER BY q.id`)
 	if err != nil {
 		return nil, err
@@ -79,9 +95,10 @@ func (s *Store) Questions(ctx context.Context) ([]Question, error) {
 	out := []Question{}
 	for rows.Next() {
 		var q Question
-		if err := rows.Scan(&q.ID, &q.Title, &q.Category, &q.Subcat, &q.Answer, &q.Companies, &q.Sources); err != nil {
+		if err := rows.Scan(&q.ID, &q.Title, &q.Category, &q.Subcat, &q.Answer, &q.Encounters); err != nil {
 			return nil, err
 		}
+		q.deriveCompanies()
 		out = append(out, q)
 	}
 	return out, rows.Err()
@@ -119,43 +136,43 @@ func (s *Store) DeleteQuestionSubcategory(ctx context.Context, slug string) erro
 	return s.deleteBySlug(ctx, "question_subcategories", slug)
 }
 
-// SaveQuestion creates a question (ID 0) or replaces an existing one, and returns its ID.
-func (s *Store) SaveQuestion(ctx context.Context, q Question) (int64, error) {
-	id := q.ID
+// SaveQuestion creates a question (ID 0) or replaces an existing one and its encounters.
+func (s *Store) SaveQuestion(ctx context.Context, q Question) (Question, error) {
+	if len(q.Encounters) == 0 {
+		q.Encounters = []QuestionEncounter{{}}
+	}
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if id == 0 {
+		if q.ID == 0 {
 			if err := tx.QueryRow(ctx,
 				`INSERT INTO questions (title, answer, category_slug, subcategory_slug) VALUES ($1, $2, $3, $4) RETURNING id`,
-				q.Title, q.Answer, q.Category, q.Subcat).Scan(&id); err != nil {
+				q.Title, q.Answer, q.Category, q.Subcat).Scan(&q.ID); err != nil {
 				return err
 			}
 		} else {
 			tag, err := tx.Exec(ctx,
 				`UPDATE questions SET title = $2, answer = $3, category_slug = $4, subcategory_slug = $5, updated_at = now() WHERE id = $1`,
-				id, q.Title, q.Answer, q.Category, q.Subcat)
+				q.ID, q.Title, q.Answer, q.Category, q.Subcat)
 			if err != nil {
 				return err
 			}
 			if tag.RowsAffected() == 0 {
 				return ErrNotFound
 			}
+			if _, err := tx.Exec(ctx, `DELETE FROM question_encounters WHERE question_id = $1`, q.ID); err != nil {
+				return err
+			}
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM question_companies WHERE question_id = $1`, id); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO question_companies (question_id, company_slug) SELECT $1, unnest($2::text[])`, id, q.Companies); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `DELETE FROM question_sources WHERE question_id = $1`, id); err != nil {
-			return err
-		}
-		_, err := tx.Exec(ctx, `INSERT INTO question_sources (question_id, source_slug) SELECT $1, unnest($2::text[])`, id, q.Sources)
+		_, err := tx.Exec(ctx, `
+			INSERT INTO question_encounters (question_id, position, source, company_slug)
+			SELECT $1, position, encounter->>'source', encounter->>'company'
+			FROM jsonb_array_elements($2::jsonb) WITH ORDINALITY AS encounters(encounter, position)`, q.ID, q.Encounters)
 		return err
 	})
-	if errors.Is(err, ErrNotFound) {
-		return 0, err
+	if err != nil {
+		return Question{}, refError(err)
 	}
-	return id, refError(err)
+	q.deriveCompanies()
+	return q, nil
 }
 
 func (s *Store) DeleteQuestion(ctx context.Context, id int64) error {

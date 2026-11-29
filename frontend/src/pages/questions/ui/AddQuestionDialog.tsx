@@ -1,29 +1,33 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { EncounterFields, type QuestionEncounter } from '@/entities/question'
 import { saveQuestion, saveQuestionCategory } from '@/shared/api/admin'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { slugify } from '@/shared/lib/slugify'
 import { useContent } from '@/shared/content/ContentContext'
-import { CompanyMultiSelect, Field, Modal, MultiSelect, RichTextEditor, type Block } from '@/shared/ui'
+import { Field, Modal, RichTextEditor, type Block } from '@/shared/ui'
 
 /** Admin-only popup that creates a question without leaving the list. The full editor stays at /admin/questions/new. */
-export function AddQuestionDialog({ onClose, initialCategory = '', initialCompanies = [] }: { onClose: () => void; initialCategory?: string; initialCompanies?: string[] }) {
+export function AddQuestionDialog({ onClose, initialCategory = '', initialCompany = null }: {
+  onClose: () => void
+  initialCategory?: string
+  initialCompany?: string | null
+}) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const { questionCategories, questionSubcategories, sources } = useContent()
+  const { questionCategories, questionSubcategories } = useContent()
   const [title, setTitle] = useState('')
   const [category, setCategory] = useState(initialCategory)
   const [subcategory, setSubcategory] = useState('')
-  const [companies, setCompanies] = useState<string[]>(initialCompanies)
-  const [src, setSrc] = useState<string[]>([])
+  const [encounters, setEncounters] = useState<QuestionEncounter[]>([{ source: '', company: initialCompany }])
   const [answer, setAnswer] = useState<Block[]>([{ p: '' }])
   const [newCategory, setNewCategory] = useState('')
   const subs = category ? questionSubcategories.filter((c) => c.category === category) : []
 
   const save = useMutation({
     mutationFn: () =>
-      saveQuestion({ title: title.trim(), category: category || null, subcategory: subcategory || null, companies, sources: src, answer }),
+      saveQuestion({ title: title.trim(), category: category || null, subcategory: subcategory || null, encounters, answer }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.content })
       onClose()
@@ -112,24 +116,12 @@ export function AddQuestionDialog({ onClose, initialCategory = '', initialCompan
               </Field>
             )}
           </div>
-          <Field label={t('filters.company')} group>
-            <CompanyMultiSelect value={companies} onChange={setCompanies} />
-          </Field>
+          <EncounterFields value={encounters} onChange={setEncounters} />
         </div>
         <Field label={t('questions.fieldAnswer')} group>
           <div className="flex h-72 min-h-0 flex-col">
             <RichTextEditor initial={answer} onChange={setAnswer} />
           </div>
-        </Field>
-        <Field label={t('filters.source')} group>
-          <MultiSelect
-            label={t('filters.source')}
-            placeholder={t('filters.searchSources')}
-            options={sources.map((s) => ({ value: s.slug, label: s.name }))}
-            value={src}
-            onChange={setSrc}
-            emptyText={{ all: t('filters.allSelected'), none: t('filters.noMatch') }}
-          />
         </Field>
         {save.isError && (
           <p role="alert" className="text-sm text-[var(--pink)]">

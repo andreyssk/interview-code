@@ -44,6 +44,7 @@ export function App() {
             <Route path="/problems" element={<ProblemsPage />} />
             <Route path="/problems/categories" element={<ProblemCategoriesPage />} />
             <Route path="/problems/categories/:domain" element={<ProblemCategoriesPage />} />
+            <Route path="/problems/all" element={<ProblemsPage allRoute />} />
             <Route path="/problems/:category" element={<ProblemListPage />} />
             <Route path="/companies" element={<CompaniesPage />} />
             <Route path="/companies/:slug" element={<CompanyPage />} />

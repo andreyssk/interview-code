@@ -12,7 +12,7 @@ import { AddQuestionDialog } from './AddQuestionDialog'
 const PAGE_SIZE = 20
 const list = (v: string | null) => (v ? v.split(',').filter(Boolean) : [])
 
-/** All questions as a paginated list; search box plus category and company filters, all kept in the URL. */
+/** All questions as a paginated list, with search, filters and sorting kept in the URL. */
 export function QuestionsPage() {
   const { t } = useTranslation()
   const questions = useQuestions()
@@ -24,12 +24,13 @@ export function QuestionsPage() {
   const q = params.get('q') ?? ''
   const picked = list(params.get('category'))
   const pickedCompanies = list(params.get('company'))
+  const leastFrequentFirst = params.get('sort') === 'frequency-asc'
 
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
     else next.delete(key)
-    next.delete('page') // any filter change starts from the first page
+    next.delete('page')
     setParams(next, { replace: true })
   }
 
@@ -41,6 +42,8 @@ export function QuestionsPage() {
       (pickedCompanies.length === 0 || x.companies.some((c) => pickedCompanies.includes(c))) &&
       (!needle || [x.title, ...x.companies.map(nameOf)].some((s) => s.toLowerCase().includes(needle))),
   )
+  const direction = leastFrequentFirst ? 1 : -1
+  visible.sort((a, b) => direction * (a.encounters.length - b.encounters.length) || a.id - b.id)
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
   const page = Math.min(Math.max(1, Number(params.get('page')) || 1), pages)
   const shown = visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
@@ -129,6 +132,17 @@ export function QuestionsPage() {
             compact
           />
         </label>
+        <label className="field">
+          <span>{t('questions.sort')}</span>
+          <select
+            className="search"
+            value={leastFrequentFirst ? 'frequency-asc' : ''}
+            onChange={(e) => set('sort', e.target.value)}
+          >
+            <option value="">{t('questions.mostFrequent')}</option>
+            <option value="frequency-asc">{t('questions.leastFrequent')}</option>
+          </select>
+        </label>
         <div className="ml-auto" />
         {user.role === 'admin' && (
           <span className="tip tip-left" data-tip={`${t('questions.add')} (⌘;)`}>
@@ -189,9 +203,8 @@ export function QuestionsPage() {
       )}
       {adding && <AddQuestionDialog
           onClose={() => setAdding(false)}
-          // A question has one category: prefill it only when the filter names exactly one real category.
           initialCategory={picked.length === 1 && picked[0] !== UNCATEGORIZED ? picked[0] : ''}
-          initialCompanies={pickedCompanies}
+          initialCompany={pickedCompanies.length === 1 ? pickedCompanies[0] : null}
         />}
     </div>
   )

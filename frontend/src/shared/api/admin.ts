@@ -35,8 +35,9 @@ export const saveQuestionCategory = (c: QuestionCategory) => put<QuestionCategor
 export const deleteQuestionCategory = (slug: string) => del(`/api/admin/question-categories/${slug}`)
 export const saveQuestionSubcategory = (c: QuestionSubcategory) => put<QuestionSubcategory>(`/api/admin/question-subcategories/${c.slug}`, c)
 export const deleteQuestionSubcategory = (slug: string) => del(`/api/admin/question-subcategories/${slug}`)
+export type QuestionDraft = Omit<Question, 'id' | 'companies'> & { id?: number }
 /** Creates a question (no id yet) or replaces an existing one. */
-export const saveQuestion = (q: Omit<Question, 'id'> & { id?: number }) =>
+export const saveQuestion = (q: QuestionDraft) =>
   q.id ? put<Question>(`/api/admin/questions/${q.id}`, q) : request<Question>('/api/admin/questions', jsonInit('POST', q))
 export const deleteQuestion = (id: number) => del(`/api/admin/questions/${id}`)
 

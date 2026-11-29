@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { CompanyTag } from '@/entities/task'
 import type { Question } from '@/entities/question'
 import { Icon, RichBlocks } from '@/shared/ui'
+import { QuestionEncounters } from './QuestionEncounters'
 
 /**
  * A question and its answer filling the viewport. With `fullscreen` it also asks the browser for real fullscreen;
@@ -62,6 +63,7 @@ export function QuestionViewer({ question, fullscreen = false, onClose }: { ques
           <div className="text-lg">
             <RichBlocks blocks={question.answer} />
           </div>
+          <QuestionEncounters encounters={question.encounters} />
         </div>
       </div>
     </div>,

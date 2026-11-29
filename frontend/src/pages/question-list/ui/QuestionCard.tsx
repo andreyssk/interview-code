@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { CompanyTag } from '@/entities/task'
-import type { Question } from '@/entities/question'
+import { QuestionFrequency, type Question } from '@/entities/question'
 import { useAuth } from '@/shared/auth/AuthContext'
 import { Chevron, Icon, RichBlocks } from '@/shared/ui'
+import { QuestionEncounters } from './QuestionEncounters'
 import { QuestionViewer } from './QuestionViewer'
 
 /**
@@ -25,6 +26,7 @@ export function QuestionCard({ question, defaultOpen = false }: { question: Ques
               <CompanyTag key={c} slug={c} />
             ))}
           </span>
+          <QuestionFrequency count={question.encounters.length} />
         </button>
         <button type="button" className="icon-btn" title="Open full size" aria-label="Open full size" onClick={() => setViewer('viewport')}>
           <Icon name="expand" />
@@ -53,6 +55,7 @@ export function QuestionCard({ question, defaultOpen = false }: { question: Ques
       {open && (
         <div className="border-t border-[var(--border)] px-5 py-4">
           <RichBlocks blocks={question.answer} />
+          <QuestionEncounters encounters={question.encounters} />
         </div>
       )}
     </div>

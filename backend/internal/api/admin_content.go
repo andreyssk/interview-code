@@ -265,13 +265,12 @@ func (a *API) adminSaveQuestion(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err.Error())
 		return
 	}
-	id, err := a.store.SaveQuestion(r.Context(), in)
+	saved, err := a.store.SaveQuestion(r.Context(), in)
 	if err != nil {
 		saveFail(w, err, "save question")
 		return
 	}
-	in.ID = id
-	writeJSON(w, http.StatusOK, in)
+	writeJSON(w, http.StatusOK, saved)
 }
 
 // adminSaveQuiz creates (POST) or replaces (PUT /{id}) a quiz and returns it with its id.

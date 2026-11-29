@@ -6,6 +6,7 @@ export type SolvedFilter = 'solved' | 'unsolved'
 export function useTaskFilters() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q') ?? ''
+  const category = params.get('category') ?? ''
   const difficulty = params.get('difficulty') ?? ''
   // Multi-value filters are comma-separated (slugs never contain commas); a single old-style value still works.
   const list = (key: string) => (params.get(key) ?? '').split(',').filter(Boolean)
@@ -24,12 +25,14 @@ export function useTaskFilters() {
 
   return {
     q,
+    category,
     difficulty,
     company,
     source,
     status,
-    active: Boolean(q || difficulty || company.length || source.length || status),
+    active: Boolean(q || category || difficulty || company.length || source.length || status),
     setQuery: (v: string) => set('q', v),
+    setCategory: (v: string) => set('category', v),
     setDifficulty: (v: string) => set('difficulty', v),
     setCompany: (v: string[]) => set('company', v.join(',')),
     setSource: (v: string[]) => set('source', v.join(',')),

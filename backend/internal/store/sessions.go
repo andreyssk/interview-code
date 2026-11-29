@@ -60,7 +60,7 @@ func (s *Store) candidates(ctx context.Context, userID int64, p SessionParams) (
 			args = append(args, p.Categories)
 		}
 		if len(p.Companies) > 0 {
-			clause := ` EXISTS (SELECT 1 FROM question_companies qc WHERE qc.question_id = questions.id AND qc.company_slug = ANY($` + strconv.Itoa(len(args)+1) + `))`
+			clause := ` EXISTS (SELECT 1 FROM question_encounters qe WHERE qe.question_id = questions.id AND qe.company_slug = ANY($` + strconv.Itoa(len(args)+1) + `))`
 			if len(p.Categories) > 0 {
 				source += ` AND` + clause
 			} else {

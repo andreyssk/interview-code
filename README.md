@@ -31,7 +31,7 @@ INSERT INTO employees VALUES ('Ada', 'Engineering'), ('Grace', 'Engineering');
 
 The same setup goes in the `sqlSetup` field of task upload JSON. On the task page, open **Database setup** to inspect the statements and use **Run setup** to see which temporary tables were created. **Run** applies the setup in a fresh session, then executes one PostgreSQL statement and displays its columns and rows in the console. Successful statements commit automatically. Changes to ordinary tables persist across runs, and temporary tables are recreated by the setup script. **Save** stores the query in submission history. The console displays up to 200 rows within its output limit.
 
-The **Tables** tab lists the current tables by schema, with PostgreSQL's catalog tables in a separate section. The list refreshes after SQL runs. Setup tables created with `CREATE TEMP TABLE` last for the run that created them.
+The **Tables** tab shows the current practice tables with column headers and up to 200 rows per preview. Each preview scrolls within eight visible rows and refreshes after SQL runs. Setup tables created with `CREATE TEMP TABLE` last for the run that created them.
 
 The Compose runner login can create schemas, tables, and other objects in the dedicated practice database. Run `make db` to apply the same grants to an existing Compose volume. For a custom installation, set `SQL_RUNNER_DATABASE_URL` to a login with the required permissions on a dedicated PostgreSQL instance.
 

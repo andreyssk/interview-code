@@ -371,20 +371,18 @@ func validateQuestion(q *store.Question) error {
 			return err
 		}
 	}
-	if q.Companies == nil {
-		q.Companies = []string{}
-	}
-	if q.Sources == nil {
-		q.Sources = []string{}
-	}
-	for _, c := range q.Sources {
-		if err := checkSlug("source", c); err != nil {
-			return err
+	for i := range q.Encounters {
+		encounter := &q.Encounters[i]
+		if strings.ContainsRune(encounter.Source, '\x00') {
+			return fmt.Errorf("encounter source contains a null character")
 		}
-	}
-	for _, c := range q.Companies {
-		if err := checkSlug("company", c); err != nil {
-			return err
+		if encounter.Company != nil && *encounter.Company == "" {
+			encounter.Company = nil
+		}
+		if encounter.Company != nil {
+			if err := checkSlug("company", *encounter.Company); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

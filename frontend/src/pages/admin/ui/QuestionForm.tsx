@@ -1,15 +1,16 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
-import { saveQuestion } from '@/shared/api/admin'
-import type { Question } from '@/shared/api/content'
+import { EncounterFields } from '@/entities/question'
+import { saveQuestion, type QuestionDraft } from '@/shared/api/admin'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { useAuth } from '@/shared/auth/AuthContext'
 import { useContent } from '@/shared/content/ContentContext'
-import { CompanyMultiSelect, Field, Icon, MultiSelect, RichTextEditor } from '@/shared/ui'
+import { Field, Icon, RichTextEditor } from '@/shared/ui'
 
-type Draft = Omit<Question, 'id'> & { id?: number }
-const blank: Draft = { title: '', category: null, subcategory: null, companies: [], sources: [], answer: [{ p: '' }] }
+const blank: QuestionDraft = {
+  title: '', category: null, subcategory: null, encounters: [{ source: '', company: null }], answer: [{ p: '' }],
+}
 
 const AUTOSAVE_MS = 2000
 
@@ -46,10 +47,10 @@ export function QuestionForm() {
   return <Form key={id ?? 'new'} initial={existing ?? blank} />
 }
 
-function Form({ initial }: { initial: Draft }) {
+function Form({ initial }: { initial: QuestionDraft }) {
   const back = useBackTo()
   const queryClient = useQueryClient()
-  const { questionCategories, questionSubcategories, sources } = useContent()
+  const { questionCategories, questionSubcategories } = useContent()
   const [q, setQ] = useState(initial)
   const categorySubs = q.category ? questionSubcategories.filter((c) => c.category === q.category) : []
 
@@ -71,7 +72,7 @@ function Form({ initial }: { initial: Draft }) {
   }, [saved])
   const canSave = q.title.trim() !== '' && !save.isPending
 
-  // Autosave once the answer has been left alone (no typing or formatting) for 2 seconds. Any further change restarts
+  // Autosave after 2 seconds without changes to the answer or encounters. Any further change restarts
   // the wait; a pending save or an empty title just postpones it.
   const [dirty, setDirty] = useState(false)
   const { mutate } = save
@@ -133,12 +134,13 @@ function Form({ initial }: { initial: Draft }) {
             </select>
           </Field>
         )}
-        <Field label="Companies" group>
-          <CompanyMultiSelect value={q.companies} onChange={(v) => setQ({ ...q, companies: v })} />
-        </Field>
-        <Field label="Sources" group>
-          <MultiSelect label="Sources" placeholder="Search sources…" options={sources.map((s) => ({ value: s.slug, label: s.name }))} value={q.sources} onChange={(v) => setQ({ ...q, sources: v })} />
-        </Field>
+        <EncounterFields
+          value={q.encounters}
+          onChange={(encounters) => {
+            setQ((p) => ({ ...p, encounters }))
+            setDirty(true)
+          }}
+        />
       </aside>
       <div className="flex h-[70dvh] min-h-0 flex-col lg:h-auto">
         <RichTextEditor

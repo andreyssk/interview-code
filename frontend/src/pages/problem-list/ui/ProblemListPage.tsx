@@ -6,19 +6,18 @@ import { TaskBrowser } from '@/widgets/task-browser'
 
 export function ProblemListPage() {
   const { t } = useTranslation()
-  const { category = 'all' } = useParams()
+  const { category = '' } = useParams()
   const scope = useCategoriesForSlug(category)
-  const known = category === 'all' || scope
   // A section's "all" page is titled "All <section>"; a category page by the category's own name.
-  const title = category === 'all' ? t('problems.allProblems') : scope?.section ? t('problems.allOf', { name: scope.title }) : scope?.title
+  const title = scope?.section ? t('problems.allOf', { name: scope.title }) : scope?.title ?? t('problems.allProblems')
 
   return (
     <div>
       <Link to="/problems/categories" className="mb-3 inline-block text-sm text-[var(--muted)] hover:text-[var(--cyan)]">
         {t('problems.allCategories')}
       </Link>
-      <h1 className="neon-title mb-4 text-3xl font-bold">{known ? title : t('problems.allProblems')}</h1>
-      {known ? (
+      <h1 className="neon-title mb-4 text-3xl font-bold">{title}</h1>
+      {scope ? (
         <div className="with-sidebar with-sidebar-end">
           <div>
             <TaskSearch />

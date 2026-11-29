@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { QuestionFrequency } from '@/entities/question'
 import { deleteQuestion, deleteQuestionCategory, deleteQuestionSubcategory, saveQuestionCategory, saveQuestionSubcategory } from '@/shared/api/admin'
 import type { Question, QuestionCategory, QuestionSubcategory } from '@/shared/api/content'
 import { queryKeys } from '@/shared/api/queryKeys'
@@ -59,6 +60,7 @@ export function QuestionsAdmin() {
                 {q.companies.length > 0 ? ` · ${q.companies.map(companyName).join(', ')}` : ''}
               </span>
             </span>
+            <QuestionFrequency count={q.encounters.length} />
             <span className="flex gap-1.5">
               <Link to={`/admin/questions/edit/${q.id}`} className="btn-ghost">
                 Edit
