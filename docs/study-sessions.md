@@ -28,7 +28,7 @@ score (the average of the scores above) and the rating of every item.
 
 ## Picking items
 
-The server picks the items (`backend/internal/store/srs.go`), because SRS needs the user's history.
+The server picks the items (`backend/internal/features/study/service_srs.go`), because SRS needs the user's history.
 
 **Pure random** gives every item in the pool the same chance.
 
