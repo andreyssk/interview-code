@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
  * Hides its content (blurred, not selectable, not readable by assistive tech) until the reader clicks it.
  * Once revealed, a small button hides it again.
  */
-export function Spoiler({ children, onReveal }: { children: ReactNode; onReveal?: () => void }) {
+export function Spoiler({ children, onReveal, afterReveal }: { children: ReactNode; onReveal?: () => void; afterReveal?: ReactNode }) {
   const { t } = useTranslation()
   const [shown, setShown] = useState(false)
   return (
@@ -26,6 +26,7 @@ export function Spoiler({ children, onReveal }: { children: ReactNode; onReveal?
           {t('quizzes.hide')}
         </button>
       )}
+      {shown && afterReveal}
     </div>
   )
 }

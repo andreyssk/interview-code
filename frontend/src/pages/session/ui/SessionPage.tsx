@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import { QuestionFollowUps, useQuestions, type Question } from '@/entities/question'
-import { useQuizzes, type Quiz } from '@/entities/quiz'
+import { QuizFollowUps, useQuizzes, type Quiz } from '@/entities/quiz'
+import { CompanyTag } from '@/entities/task'
 import { SessionSummary } from '@/features/study-session'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { fetchSession, RATINGS, rateSessionItem, type StudySession } from '@/shared/api/sessions'
@@ -124,7 +125,16 @@ function Card({ item, kind, busy, onRate }: { item: Question | Quiz; kind: Study
 
   return (
     <div className="panel flex flex-col gap-4 p-5">
-      <h1 className="text-xl font-semibold">{question ? question.title : quiz!.title || t('quizzes.defaultPrompt')}</h1>
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+        <h1 className="min-w-0 flex-1 basis-52 text-xl font-semibold">{question ? question.title : quiz!.title || t('quizzes.defaultPrompt')}</h1>
+        {item.companies.length > 0 && (
+          <ul className="ml-auto flex flex-wrap justify-end gap-1.5">
+            {item.companies.map((slug) => (
+              <li key={slug}><CompanyTag slug={slug} /></li>
+            ))}
+          </ul>
+        )}
+      </div>
       {question && <QuestionFollowUps followUps={question.followUps} />}
       {question && revealed && (
         <div className="border-t border-[var(--border)] pt-4 text-lg">
@@ -144,6 +154,7 @@ function Card({ item, kind, busy, onRate }: { item: Question | Quiz; kind: Study
                     <b className="text-[var(--text)]">{t('quizzes.why')}:</b> {st.explanation}
                   </p>
                 )}
+                <QuizFollowUps items={st.followUps} />
               </>
             )}
           </div>

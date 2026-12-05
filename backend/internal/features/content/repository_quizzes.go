@@ -32,7 +32,7 @@ func (s *repository) Quizzes(ctx context.Context) ([]domain.Quiz, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	srows, err := s.pool.Query(ctx, `SELECT quiz_id, code, answer, explanation FROM quiz_stages ORDER BY quiz_id, position`)
+	srows, err := s.pool.Query(ctx, `SELECT quiz_id, code, answer, explanation, follow_ups FROM quiz_stages ORDER BY quiz_id, position`)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,7 @@ func (s *repository) Quizzes(ctx context.Context) ([]domain.Quiz, error) {
 	for srows.Next() {
 		var id int64
 		var st domain.QuizStage
-		if err := srows.Scan(&id, &st.Code, &st.Answer, &st.Explanation); err != nil {
+		if err := srows.Scan(&id, &st.Code, &st.Answer, &st.Explanation, &st.FollowUps); err != nil {
 			return nil, err
 		}
 		if i, ok := byID[id]; ok {
@@ -76,8 +76,9 @@ func (s *repository) SaveQuiz(ctx context.Context, q domain.Quiz) (domain.Quiz, 
 		}
 		for i, st := range q.Stages {
 			if _, err := tx.Exec(ctx,
-				`INSERT INTO quiz_stages (quiz_id, position, code, answer, explanation) VALUES ($1, $2, $3, $4, $5)`,
-				id, i, st.Code, st.Answer, st.Explanation); err != nil {
+				`INSERT INTO quiz_stages (quiz_id, position, code, answer, explanation, follow_ups)
+				 VALUES ($1, $2, $3, $4, $5, COALESCE($6::jsonb, '[]'))`,
+				id, i, st.Code, st.Answer, st.Explanation, st.FollowUps); err != nil {
 				return err
 			}
 		}

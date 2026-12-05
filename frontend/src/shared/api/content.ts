@@ -183,6 +183,12 @@ export interface QuizStage {
   answer: string
   /** Optional short why */
   explanation: string
+  followUps?: QuizFollowUp[]
+}
+
+export interface QuizFollowUp {
+  question: string
+  answer: string
 }
 
 /** A quiz is a sequence of stages. */

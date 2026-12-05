@@ -1,0 +1,1 @@
+ALTER TABLE quiz_stages ADD COLUMN follow_ups JSONB NOT NULL DEFAULT '[]';

@@ -441,6 +441,17 @@ func validateQuiz(q *domain.Quiz) error {
 				return fmt.Errorf("stage %d: %w", i+1, err)
 			}
 		}
+		for j := range st.FollowUps {
+			followUp := &st.FollowUps[j]
+			followUp.Question = strings.TrimSpace(followUp.Question)
+			followUp.Answer = strings.TrimRight(followUp.Answer, " \t\r\n")
+			if err := validation.Text("question", followUp.Question, maxTextLen); err != nil {
+				return fmt.Errorf("stage %d, follow-up %d: %w", i+1, j+1, err)
+			}
+			if err := validation.Text("answer", followUp.Answer, maxTextLen); err != nil {
+				return fmt.Errorf("stage %d, follow-up %d: %w", i+1, j+1, err)
+			}
+		}
 	}
 	if q.Companies == nil {
 		q.Companies = []string{}

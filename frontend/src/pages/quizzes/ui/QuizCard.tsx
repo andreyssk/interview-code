@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation } from 'react-router-dom'
-import type { Quiz } from '@/entities/quiz'
+import { QuizFollowUps, type Quiz } from '@/entities/quiz'
 import { CompanyTag } from '@/entities/task'
 import { useCompletePractice } from '@/shared/api/progress'
 import { useAuth } from '@/shared/auth/AuthContext'
@@ -48,7 +48,10 @@ export function QuizCard({ quiz }: { quiz: Quiz }) {
             <div key={i} className="flex flex-col gap-3">
               {quiz.stages.length > 1 && <div className="text-xs uppercase tracking-wider text-[var(--muted)]">{t('quizzes.stage', { n: i + 1, total: quiz.stages.length })}</div>}
               <pre className="code-block">{highlight(st.code, quiz.language)}</pre>
-              <Spoiler onReveal={() => setRevealed((stages) => new Set(stages).add(i))}>
+              <Spoiler
+                onReveal={() => setRevealed((stages) => new Set(stages).add(i))}
+                afterReveal={<QuizFollowUps items={st.followUps} />}
+              >
                 <pre className="output">{st.answer}</pre>
                 {st.explanation && (
                   <p className="mt-2 text-sm text-[var(--muted)]">

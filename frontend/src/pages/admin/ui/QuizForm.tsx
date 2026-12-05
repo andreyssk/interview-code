@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { saveQuiz, type QuizDraft } from '@/shared/api/admin'
-import type { Quiz, QuizStage } from '@/shared/api/content'
+import type { Quiz, QuizFollowUp, QuizStage } from '@/shared/api/content'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { useContent } from '@/shared/content/ContentContext'
 import { CodeEditor, CompanyMultiSelect, Field, MultiSelect } from '@/shared/ui'
@@ -37,12 +37,18 @@ function Form({ initial }: { initial: QuizDraft }) {
     },
   })
   const setStage = (i: number, p: Partial<QuizStage>) => set({ stages: q.stages.map((s, j) => (j === i ? { ...s, ...p } : s)) })
+  const setFollowUp = (stage: number, index: number, patch: Partial<QuizFollowUp>) => {
+    const followUps = q.stages[stage].followUps ?? []
+    setStage(stage, { followUps: followUps.map((item, i) => i === index ? { ...item, ...patch } : item) })
+  }
   const moveStage = (i: number, d: number) => {
     const stages = [...q.stages]
     ;[stages[i], stages[i + d]] = [stages[i + d], stages[i]]
     set({ stages })
   }
-  const canSave = q.stages.length > 0 && q.stages.every((s) => s.code.trim() !== '' && s.answer.trim() !== '') && !save.isPending
+  const canSave = !save.isPending && q.stages.length > 0 && q.stages.every((s) =>
+    s.code.trim() && s.answer.trim() && (s.followUps ?? []).every(({ question, answer }) => question.trim() && answer.trim()),
+  )
 
   return (
     <form
@@ -63,13 +69,13 @@ function Form({ initial }: { initial: QuizDraft }) {
             <option value="java">Java</option>
           </select>
         </Field>
+        <Field label="Companies" group>
+          <CompanyMultiSelect value={q.companies} onChange={(v) => set({ companies: v })} />
+        </Field>
+        <Field label="Sources" group>
+          <MultiSelect label="Sources" placeholder="Search sources…" options={sources.map((s) => ({ value: s.slug, label: s.name }))} value={q.sources} onChange={(v) => set({ sources: v })} />
+        </Field>
       </div>
-      <Field label="Companies" group>
-        <CompanyMultiSelect value={q.companies} onChange={(v) => set({ companies: v })} />
-      </Field>
-      <Field label="Sources" group>
-        <MultiSelect label="Sources" placeholder="Search sources…" options={sources.map((s) => ({ value: s.slug, label: s.name }))} value={q.sources} onChange={(v) => set({ sources: v })} />
-      </Field>
       {q.stages.map((st, i) => (
         // Stages have no stable id and are only reordered via the buttons, so the index is a fine key.
         <section key={i} className="panel flex flex-col gap-4 p-4">
@@ -102,6 +108,25 @@ function Form({ initial }: { initial: QuizDraft }) {
               </Field>
             </div>
           </div>
+          <fieldset className="flex flex-col gap-3 border-t border-[var(--border)] pt-3">
+            <legend className="pr-2 text-sm font-medium">Follow-up questions</legend>
+            {st.followUps?.map((followUp, index) => (
+              <div key={index} className="grid items-start gap-3 lg:grid-cols-[1fr_1fr_auto]">
+                <Field label={`Question ${index + 1}`}>
+                  <textarea className="search" rows={2} value={followUp.question} onChange={(e) => setFollowUp(i, index, { question: e.target.value })} />
+                </Field>
+                <Field label={`Answer ${index + 1}`}>
+                  <textarea className="search" rows={2} value={followUp.answer} onChange={(e) => setFollowUp(i, index, { answer: e.target.value })} />
+                </Field>
+                <button type="button" className="btn-danger justify-self-start lg:self-end" aria-label={`Remove follow-up question ${index + 1}`} onClick={() => setStage(i, { followUps: st.followUps?.filter((_, j) => j !== index) })}>
+                  Remove
+                </button>
+              </div>
+            ))}
+            <button type="button" className="btn-ghost self-start" onClick={() => setStage(i, { followUps: [...(st.followUps ?? []), { question: '', answer: '' }] })}>
+              + Add follow-up question
+            </button>
+          </fieldset>
         </section>
       ))}
       <div>
