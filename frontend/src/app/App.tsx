@@ -29,8 +29,7 @@ export function App() {
   usePageTitle()
   // The question editor takes the whole viewport: no header, no admin tabs.
   const isNew = useMatch('/admin/questions/new')
-  const isEdit = useMatch('/admin/questions/edit/:id')
-  const focus = isNew !== null || isEdit !== null
+  const focus = isNew !== null
   return (
     <div className="app">
       {!focus && <Header />}

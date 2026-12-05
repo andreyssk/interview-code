@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useCategories, useSections } from '@/entities/category'
+import { matchesTaskCategory, useCategories, useSections } from '@/entities/category'
 import { useTasks, useTaskStats, type Difficulty } from '@/entities/task'
 
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard']
@@ -30,7 +30,7 @@ export function StatsSidebar() {
   const solvedOf = (list: typeof tasks) => solvedCount(list.map((x) => x.slug))
   const inSection = (section: string) => {
     const slugs = categories.filter((c) => c.section === section).map((c) => c.slug)
-    return tasks.filter((x) => x.categories.some((c) => slugs.includes(c)))
+    return tasks.filter((task) => matchesTaskCategory(task, slugs, section))
   }
 
   return (

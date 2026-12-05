@@ -93,30 +93,38 @@ func (a *API) adminPutCategory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, in)
 }
 
-func (a *API) adminCreateCompany(w http.ResponseWriter, r *http.Request) {
+func inlineTaxonomyInput(w http.ResponseWriter, r *http.Request, kind string) (name, slug string, ok bool) {
 	var in struct {
 		Name string `json:"name"`
 		Slug string `json:"slug"`
 	}
 	if !decode(w, r, &in) {
-		return
+		return "", "", false
 	}
 	in.Name = strings.TrimSpace(in.Name)
 	if err := checkText("name", in.Name, 60); err != nil {
 		badRequest(w, err.Error())
-		return
+		return "", "", false
 	}
 	if strings.ContainsRune(in.Name, '\x00') {
 		badRequest(w, "name contains a null character")
-		return
+		return "", "", false
 	}
 	// Leave room for a numeric suffix if the suggested slug is taken.
 	baseSlug := strings.TrimRight(in.Slug[:min(len(in.Slug), maxSlugLen-20)], "-")
-	if err := checkSlug("company", baseSlug); err != nil {
+	if err := checkSlug(kind, baseSlug); err != nil {
 		badRequest(w, err.Error())
+		return "", "", false
+	}
+	return in.Name, baseSlug, true
+}
+
+func (a *API) adminCreateCompany(w http.ResponseWriter, r *http.Request) {
+	name, slug, ok := inlineTaxonomyInput(w, r, "company")
+	if !ok {
 		return
 	}
-	company, err := a.store.FindOrCreateCompany(r.Context(), in.Name, baseSlug)
+	company, err := a.store.FindOrCreateCompany(r.Context(), name, slug)
 	if err != nil {
 		saveFail(w, err, "create company")
 		return
@@ -173,6 +181,26 @@ func (a *API) adminDeleter(del func(ctx context.Context, slug string) error, wha
 
 // ---- tasks
 
+func (a *API) adminCreateTask(w http.ResponseWriter, r *http.Request) {
+	var in store.Task
+	if !decode(w, r, &in) {
+		return
+	}
+	// Leave room for a dash and numeric suffix if the suggested slug is taken.
+	in.Slug = strings.TrimRight(in.Slug[:min(len(in.Slug), maxSlugLen-20)], "-")
+	in.Number = 0
+	if err := validateTask(&in); err != nil {
+		badRequest(w, err.Error())
+		return
+	}
+	slug, err := a.store.CreateTask(r.Context(), in)
+	if err != nil {
+		saveFail(w, err, "create task")
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"slug": slug})
+}
+
 func (a *API) adminPutTask(w http.ResponseWriter, r *http.Request) {
 	slug, ok := slugOf(w, r)
 	if !ok {
@@ -226,6 +254,23 @@ func (a *API) adminPutArticle(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---- questions
+
+func (a *API) adminCreateQuestionCategory(w http.ResponseWriter, r *http.Request) {
+	name, slug, ok := inlineTaxonomyInput(w, r, "question category")
+	if !ok {
+		return
+	}
+	// These slugs represent virtual categories in the question list.
+	if slug == "all" || slug == store.UncategorizedSlug {
+		slug += "-category"
+	}
+	category, err := a.store.FindOrCreateQuestionCategory(r.Context(), name, slug)
+	if err != nil {
+		saveFail(w, err, "create question category")
+		return
+	}
+	writeJSON(w, http.StatusOK, category)
+}
 
 func (a *API) adminPutQuestionCategory(w http.ResponseWriter, r *http.Request) {
 	slug, ok := slugOf(w, r)
@@ -399,6 +444,7 @@ func (a *API) adminMoveTasks(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) registerAdminContent(mux *http.ServeMux) {
+	mux.HandleFunc("POST /api/admin/question-categories", a.adminCreateQuestionCategory)
 	mux.HandleFunc("PUT /api/admin/question-categories/{slug}", a.adminPutQuestionCategory)
 	mux.HandleFunc("DELETE /api/admin/question-categories/{slug}", a.adminDeleter(a.store.DeleteQuestionCategory, "delete question category"))
 	mux.HandleFunc("PUT /api/admin/question-subcategories/{slug}", a.adminPutQuestionSubcategory)
@@ -417,6 +463,7 @@ func (a *API) registerAdminContent(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/admin/sources/{slug}/icon", a.adminPutSourceIcon)
 	mux.HandleFunc("DELETE /api/admin/sources/{slug}/icon", a.adminDeleteSourceIcon)
 	mux.HandleFunc("DELETE /api/admin/sources/{slug}", a.adminDeleter(a.store.DeleteSource, "delete source"))
+	mux.HandleFunc("POST /api/admin/tasks", a.adminCreateTask)
 	mux.HandleFunc("POST /api/admin/tasks/move-category", a.adminMoveTasks)
 	mux.HandleFunc("PUT /api/admin/tasks/{slug}", a.adminPutTask)
 	mux.HandleFunc("PUT /api/admin/articles/{slug}", a.adminPutArticle)

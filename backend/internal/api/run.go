@@ -30,9 +30,10 @@ const (
 )
 
 type runRequest struct {
-	TaskSlug string `json:"taskSlug"` // when set, the attempt is saved under this task
-	Code     string `json:"code"`     // user's solution (package main)
-	Harness  string `json:"harness"`  // optional extra file with main() that exercises the solution
+	TaskSlug string  `json:"taskSlug"` // when set, the attempt is saved under this task
+	Code     string  `json:"code"`     // user's solution (package main)
+	Harness  string  `json:"harness"`  // optional extra file with main() that exercises the solution
+	TestCode *string `json:"testCode"` // unsaved tests for an admin verifying a reference solution
 	// TimeLimitSec is honored only for admins running without a task (verifying a solution in the task form).
 	TimeLimitSec int `json:"timeLimitSec"`
 	// DryRun runs the code and returns the output without recording an attempt (the editor's Run button; Submit records).
@@ -70,9 +71,10 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 }
 
 type API struct {
-	store     *store.Store
-	limit     *limiter
-	sqlRunner *pgconn.Config
+	store       *store.Store
+	limit       *limiter
+	sqlRunner   *pgconn.Config
+	sqlSessions sqlSessions
 }
 
 func New(s *store.Store, sqlRunner *pgconn.Config) *API {
@@ -150,23 +152,34 @@ func (a *API) run(w http.ResponseWriter, r *http.Request) {
 
 	// The task decides how long the program may run, and whether a submission is possible at all.
 	limitSec := defaultRunSeconds
+	var testCode *string
 	if req.TaskSlug != "" {
 		info, found, err := a.store.TaskRunInfo(r.Context(), req.TaskSlug)
 		if err != nil {
 			fail(w, err, "task run info")
 			return
 		}
+		testCode = info.TestCode
 		if found && info.TimeLimitSec != nil {
 			limitSec = *info.TimeLimitSec
 		}
 		// A task without tests cannot be submitted: there is nothing to check the code against. A dry run (the editor's
 		// Run) just executes the code and is always fine.
-		if found && info.TestCount == 0 && !req.DryRun {
+		if found && !info.HasTests && !req.DryRun {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "this task has no tests yet, so it cannot be submitted (running the code still works)"})
 			return
 		}
-	} else if req.TimeLimitSec > 0 && currentUser(r).Role == "admin" {
-		limitSec = req.TimeLimitSec // an admin verifying a reference solution against the limit being set in the task form
+	} else if currentUser(r).Role == "admin" {
+		if req.TimeLimitSec > 0 {
+			limitSec = req.TimeLimitSec
+		}
+		if req.TestCode != nil {
+			if err := validateTestCode(*req.TestCode); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
+			testCode = req.TestCode
+		}
 	}
 	limitSec = max(1, min(limitSec, maxRunSeconds))
 
@@ -181,7 +194,9 @@ func (a *API) run(w http.ResponseWriter, r *http.Request) {
 		"go.mod":      "module sandbox\n\ngo 1.22\n",
 		"solution.go": req.Code,
 	}
-	if req.Harness != "" {
+	if testCode != nil {
+		files["solution_test.go"] = *testCode
+	} else if req.Harness != "" {
 		files["harness.go"] = req.Harness
 	}
 	for name, content := range files {
@@ -195,12 +210,18 @@ func (a *API) run(w http.ResponseWriter, r *http.Request) {
 	resp := runResponse{Stage: "build", TimeLimitSec: limitSec}
 	bin := filepath.Join(dir, "prog")
 
-	out, code, timedOut := execute(r.Context(), buildTimeout, dir, "go", "build", "-o", bin, ".")
+	buildArgs := []string{"build", "-o", bin, "."}
+	var runArgs []string
+	if testCode != nil {
+		buildArgs = []string{"test", "-c", "-o", bin, "."}
+		runArgs = []string{"-test.v"}
+	}
+	out, code, timedOut := execute(r.Context(), buildTimeout, dir, "go", buildArgs...)
 	if code != 0 || timedOut {
 		resp.Output, resp.ExitCode, resp.TimedOut = out, code, timedOut
 	} else {
 		resp.Stage = "run"
-		resp.Output, resp.ExitCode, resp.TimedOut = execute(r.Context(), time.Duration(limitSec)*time.Second, dir, bin)
+		resp.Output, resp.ExitCode, resp.TimedOut = execute(r.Context(), time.Duration(limitSec)*time.Second, dir, bin, runArgs...)
 		resp.OK = resp.ExitCode == 0 && !resp.TimedOut
 	}
 	resp.DurationMs = time.Since(start).Milliseconds()

@@ -1,12 +1,14 @@
 import { useRef, useState } from 'react'
 import type { Block } from '../rich-blocks/RichBlocks'
 
-type Kind = 'p' | 'h' | 'pre' | 'note' | 'ul'
+type Kind = 'p' | 'h' | 'pre' | 'note' | 'ul' | 'ol'
 interface Row {
   id: number
   kind: Kind
   /** For a list: one item per line */
   text: string
+  lang?: 'go' | 'java'
+  items?: string[]
 }
 
 const KINDS: { kind: Kind; label: string }[] = [
@@ -14,6 +16,7 @@ const KINDS: { kind: Kind; label: string }[] = [
   { kind: 'h', label: 'Heading' },
   { kind: 'pre', label: 'Code' },
   { kind: 'ul', label: 'List' },
+  { kind: 'ol', label: 'Numbered list' },
   { kind: 'note', label: 'Note' },
 ]
 
@@ -21,21 +24,30 @@ let nextId = 1
 
 function toRows(blocks: Block[]): Row[] {
   return blocks.map((b) => {
-    if ('ul' in b) return { id: nextId++, kind: 'ul', text: b.ul.join('\n') }
-    const kind = (Object.keys(b)[0] ?? 'p') as Exclude<Kind, 'ul'>
-    return { id: nextId++, kind, text: (b as Record<string, string>)[kind] }
+    const id = nextId++
+    if ('p' in b) return { id, kind: 'p', text: b.p }
+    if ('h' in b) return { id, kind: 'h', text: b.h }
+    if ('pre' in b) return { id, kind: 'pre', text: b.pre, lang: b.lang }
+    if ('note' in b) return { id, kind: 'note', text: b.note }
+    const items = 'ol' in b ? b.ol : b.ul
+    return { id, kind: 'ol' in b ? 'ol' : 'ul', items, text: items.join('\n') }
   })
 }
 
 function toBlocks(rows: Row[]): Block[] {
   return rows.map((r): Block => {
-    if (r.kind === 'ul') return { ul: r.text.split('\n').filter((l) => l.trim() !== '') }
+    if (r.kind === 'ul' || r.kind === 'ol') {
+      // Keep the original boundaries and blank items until the list text changes.
+      const items = r.items?.join('\n') === r.text ? r.items : r.text.split('\n').filter((l) => l.trim() !== '')
+      return r.kind === 'ol' ? { ol: items } : { ul: items }
+    }
+    if (r.kind === 'pre') return r.lang ? { pre: r.text, lang: r.lang } : { pre: r.text }
     return { [r.kind]: r.text } as Block
   })
 }
 
 /**
- * Edits rich text as a list of blocks (paragraph, heading, code, list, note).
+ * Edits rich text as a list of blocks (paragraph, heading, code, bullet/numbered list, note).
  * Inline <code>…</code> and <b>…</b> are allowed inside text. Remount with a new `key` to load other content.
  */
 export function BlockEditor({ initial, onChange }: { initial: Block[]; onChange: (blocks: Block[]) => void }) {
@@ -92,7 +104,7 @@ export function BlockEditor({ initial, onChange }: { initial: Block[]; onChange:
                 </button>
               </span>
             )}
-            {r.kind === 'ul' && <span className="text-xs text-[var(--muted)]">one item per line</span>}
+            {(r.kind === 'ul' || r.kind === 'ol') && <span className="text-xs text-[var(--muted)]">one item per line</span>}
             <span className="ml-auto flex gap-1">
               <button type="button" className="btn-ghost" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up">
                 ↑

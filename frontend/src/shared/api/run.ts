@@ -23,8 +23,8 @@ export interface RunResult {
 /** Runs the solution; the backend records the attempt under `taskSlug` (and `solveTimeMs` if it passes). */
 /** `dryRun`: run and show the output without recording an attempt (the editor's Run; Submit records). */
 /** `timeLimitSec` is only honored for admins running without a task (verifying a solution in the task form). */
-export const runGo = (taskSlug: string, code: string, harness: string, solveTimeMs?: number, dryRun?: boolean, timeLimitSec?: number) =>
-  request<RunResult>('/api/run', jsonInit('POST', { taskSlug, code, harness, solveTimeMs, dryRun, timeLimitSec }))
+export const runGo = (taskSlug: string, code: string, harness: string, solveTimeMs?: number, dryRun?: boolean, timeLimitSec?: number, testCode?: string) =>
+  request<RunResult>('/api/run', jsonInit('POST', { taskSlug, code, harness, solveTimeMs, dryRun, timeLimitSec, testCode }))
 
 export const runSQL = (taskSlug: string, input: { code: string } | { prepare: true }) =>
   request<RunResult>('/api/run/sql', jsonInit('POST', { taskSlug, ...input }))

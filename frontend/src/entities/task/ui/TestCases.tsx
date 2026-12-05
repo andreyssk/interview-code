@@ -4,6 +4,7 @@ import type { TaskDef } from '../model/types'
 /** The cases the runner checks the solution against (same data the generated Go harness embeds). */
 export function TestCases({ task }: { task: TaskDef }) {
   const { t } = useTranslation()
+  if (task.testCode != null) return <p className="text-[var(--muted)]">{t('task.codeTestsHint')}</p>
   if (task.tests.length === 0) return <p className="text-[var(--muted)]">{t('task.noTests')}</p>
   return (
     <>

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { QuestionFrequency } from '@/entities/question'
+import { QuestionDialog, QuestionFrequency } from '@/entities/question'
 import { deleteQuestion, deleteQuestionCategory, deleteQuestionSubcategory, saveQuestionCategory, saveQuestionSubcategory } from '@/shared/api/admin'
 import type { Question, QuestionCategory, QuestionSubcategory } from '@/shared/api/content'
 import { queryKeys } from '@/shared/api/queryKeys'
@@ -14,6 +14,7 @@ export function QuestionsAdmin() {
   const queryClient = useQueryClient()
   const [filter, setFilter] = useState('') // '' = all, '-' = uncategorized, else a category slug
   const [removing, setRemoving] = useState<Question | null>(null)
+  const [editing, setEditing] = useState<Question | null>(null)
   const remove = useMutation({
     mutationFn: (id: number) => deleteQuestion(id),
     onSettled: () => {
@@ -62,9 +63,9 @@ export function QuestionsAdmin() {
             </span>
             <QuestionFrequency count={q.encounters.length} />
             <span className="flex gap-1.5">
-              <Link to={`/admin/questions/edit/${q.id}`} className="btn-ghost">
+              <button type="button" className="btn-ghost" onClick={() => setEditing(q)}>
                 Edit
-              </Link>
+              </button>
               <button className="btn-danger" onClick={() => setRemoving(q)}>
                 Delete
               </button>
@@ -73,6 +74,7 @@ export function QuestionsAdmin() {
         ))}
         {shown.length === 0 && <li className="panel p-4 text-[var(--muted)]">No questions here.</li>}
       </ul>
+      {editing && <QuestionDialog question={editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog
         open={removing !== null}
         tone="danger"

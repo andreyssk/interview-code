@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CategoryTag } from '@/entities/category'
+import { CategoryTag, useSections } from '@/entities/category'
 import { CompanyTag, DifficultyTag, ManualSolveButton, ReferenceSolution, SolvedTag, TestCases, useTaskStats, type TaskDef } from '@/entities/task'
 import { AddToMistakes } from '@/features/add-to-mistakes'
 import { AttemptHistory } from '@/features/attempt-history'
@@ -26,6 +26,7 @@ const TABS = ['description', 'databaseSetup', 'databaseTables', 'tests', 'soluti
 /** LeetCode-style split view: statement and output on the left, editor on the right. */
 export function TaskWorkspace({ task, editorActions, adminActions }: { task: TaskDef; editorActions?: ReactNode; adminActions?: ReactNode }) {
   const { t } = useTranslation()
+  const sections = useSections()
   const { title, description } = task
   const { isSolved, counts } = useTaskStats()
   const { passed, failed } = counts(task.slug)
@@ -47,7 +48,7 @@ export function TaskWorkspace({ task, editorActions, adminActions }: { task: Tas
   const [sqlCode, setSQLCode] = usePersistentState(`u${user.id}:code:sql:${task.slug}`, task.sqlTemplate)
   const code = { go: goCode, java: javaCode, sql: sqlCode }[language]
   const setCode = { go: setGoCode, java: setJavaCode, sql: setSQLCode }[language]
-  const hasTests = task.tests.length > 0 // without tests there is nothing to check a solution against
+  const { hasTests } = task
   const canRun = language === 'go' || (language === 'sql' && task.isSQL)
   const canSubmit = language === 'go' && hasTests
   const tabs = TABS.filter((id) => task.isSQL || (id !== 'databaseSetup' && id !== 'databaseTables'))
@@ -133,6 +134,9 @@ export function TaskWorkspace({ task, editorActions, adminActions }: { task: Tas
                 <span className="tag tag-cat" title={t('task.timeLimitHint')}>
                   {t('task.timeLimit', { sec: task.timeLimitSec })}
                 </span>
+                {sections.filter((section) => task.sectionSlugs?.includes(section.slug)).map((section) => (
+                  <span key={section.slug} className="tag tag-cat">{section.name}</span>
+                ))}
                 {task.categories.map((c) => (
                   <CategoryTag key={c} slug={c} />
                 ))}

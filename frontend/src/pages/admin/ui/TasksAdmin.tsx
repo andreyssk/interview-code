@@ -28,7 +28,7 @@ const EXAMPLE = {
 }
 
 export function TasksAdmin() {
-  const { tasks, categories, companies } = useContent()
+  const { tasks, categories, companies, sections } = useContent()
   const queryClient = useQueryClient()
   const [removing, setRemoving] = useState<ApiTask | null>(null)
   const remove = useMutation({
@@ -40,13 +40,17 @@ export function TasksAdmin() {
   })
   const categoryName = (slug: string) => categories.find((c) => c.slug === slug)?.name ?? slug
   const companyName = (slug: string) => companies.find((c) => c.slug === slug)?.name ?? slug
+  const categoryNames = (task: ApiTask) => [
+    ...(task.sectionSlugs ?? []).map((slug) => sections.find((section) => section.slug === slug)?.name ?? slug),
+    ...task.categories.map(categoryName),
+  ]
 
   // Kept across navigation, so after editing a task you land back on the same search.
   const [query, setQuery] = usePersistentState('admin:tasks:search', '')
   // Every word must match somewhere in: number, slug, title, difficulty, category names, company names.
   const words = query.toLowerCase().replace(/#/g, '').split(/\s+/).filter(Boolean)
   const shown = words.length === 0 ? tasks : tasks.filter((t) => {
-    const hay = [String(t.number), t.slug, t.title, t.difficulty, ...t.categories.map(categoryName), ...t.companies.map(companyName)].join(' ').toLowerCase()
+    const hay = [String(t.number), t.slug, t.title, t.difficulty, ...categoryNames(t), ...t.companies.map(companyName)].join(' ').toLowerCase()
     return words.every((w) => hay.includes(w))
   })
 
@@ -88,7 +92,7 @@ export function TasksAdmin() {
             <span className="min-w-0 flex-1 basis-60">
               <span className="font-medium">{t.title}</span>
               <span className="ml-2 text-xs text-[var(--muted)]">
-                {t.slug} · {t.difficulty} · {t.categories.map(categoryName).join(', ') || 'no category'}
+                {t.slug} · {t.difficulty} · {categoryNames(t).join(', ') || 'no category'}
               </span>
             </span>
             <span className="flex gap-1.5">

@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { CategoryTile, allSlug, useCategories, useSections } from '@/entities/category'
+import { CategoryTile, allSlug, matchesTaskCategory, useCategories, useSections } from '@/entities/category'
 import { useTasks, useTaskStats } from '@/entities/task'
 
 export function CategoryGrid({ domain }: { domain?: string }) {
@@ -10,8 +10,8 @@ export function CategoryGrid({ domain }: { domain?: string }) {
   const sections = useSections().filter((section) => !domain || section.slug === domain)
   const categories = useCategories()
 
-  const meta = (slugs: string[]) => {
-    const list = tasks.filter((x) => x.categories.some((c) => slugs.includes(c)))
+  const meta = (slugs: string[], sectionSlug?: string) => {
+    const list = tasks.filter((task) => matchesTaskCategory(task, slugs, sectionSlug))
     const done = solvedCount(list.map((x) => x.slug))
     return `${t('counts.task', { count: list.length })} · ${t('counts.solved', { count: done })}`
   }
@@ -36,7 +36,7 @@ export function CategoryGrid({ domain }: { domain?: string }) {
                 glyph="☰"
                 color="var(--text)"
                 title={t('problems.allProblems')}
-                meta={meta(cats.map((c) => c.slug))}
+                meta={meta(cats.map((c) => c.slug), s.slug)}
               />
               {cats.map((c) => (
                 <CategoryTile

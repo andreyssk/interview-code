@@ -29,9 +29,9 @@ CREATE TEMP TABLE employees (name text, department text);
 INSERT INTO employees VALUES ('Ada', 'Engineering'), ('Grace', 'Engineering');
 ```
 
-The same setup goes in the `sqlSetup` field of task upload JSON. On the task page, open **Database setup** to inspect the statements and use **Run setup** to see which temporary tables were created. **Run** applies the setup in a fresh session, then executes one PostgreSQL statement and displays its columns and rows in the console. Successful statements commit automatically. Changes to ordinary tables persist across runs, and temporary tables are recreated by the setup script. **Save** stores the query in submission history. The console displays up to 200 rows within its output limit.
+The same setup goes in the `sqlSetup` field of task upload JSON. On the task page, open **Database setup** and click **Run setup** to execute the script and see which temporary tables it created. **Run** executes one PostgreSQL statement and displays its columns and rows in the console. A successful **Run setup** starts a fresh session for that user and problem. Later queries reuse that session. Another successful setup replaces it, and 30 minutes of inactivity closes it. Successful statements commit automatically, and changes to ordinary tables persist across sessions. **Save** stores the query in submission history. The console displays up to 200 rows within its output limit.
 
-The **Tables** tab shows the current practice tables with column headers and up to 200 rows per preview. Each preview scrolls within eight visible rows and refreshes after SQL runs. Setup tables created with `CREATE TEMP TABLE` last for the run that created them.
+The **Tables** tab shows ordinary practice tables with column headers and up to 200 rows per preview. Each preview scrolls within eight visible rows and refreshes after SQL runs. Tables created with `CREATE TEMP TABLE` are available to queries in the session that created them.
 
 The Compose runner login can create schemas, tables, and other objects in the dedicated practice database. Run `make db` to apply the same grants to an existing Compose volume. For a custom installation, set `SQL_RUNNER_DATABASE_URL` to a login with the required permissions on a dedicated PostgreSQL instance.
 
@@ -69,8 +69,10 @@ written in. Managed in the **admin panel** (`/admin`, admins only):
 - **Sections & categories** and **Companies**: Algorithms / Golang / SQL, their categories, and the company tags. A task or article uploaded with a category, section (optional top-level `"section"` field) or company that does not exist creates it automatically, with a name derived from the slug and a stable pseudo-random glyph/color; new categories go to `other` unless `section` is given.
 - **Users & access**: the sign-up switch and password resets.
 
-The starter code and the Go test harness of a task are generated in the browser from its `signature` + `tests`
-(`entities/task/lib/buildTemplate.ts`, `buildHarness.ts`).
+Go tasks can use **JSON cases** or **Go code** under **Test mode** in the task form. JSON mode generates a harness from the task's
+`signature` and `tests`. Go code mode stores a single `testCode` file with `package main`, imports, and standard
+`func TestName(t *testing.T)` functions. Include any helpers in the same file. The **Verify solution against tests** button
+runs the current test definition against the reference solution before saving.
 
 ## i18n
 
@@ -102,8 +104,10 @@ the submission it came from.
 
 ## How running works
 
-The frontend sends `{taskSlug, code, harness}` (the generated harness embeds the JSON tests); the backend writes both to a temp dir as one `package main`,
-runs `go build` (30 s limit) then the binary (5 s limit, 64 KB output cap), saves the attempt and returns the output.
+The backend writes the solution and its tests to a temporary directory. JSON mode compiles the browser-generated harness with
+`go build`. Go code mode compiles the saved test file with `go test -c` and runs it with `-test.v`, so test names, logs, and
+failures appear in the output. Both modes use a 30 s build limit, a 5 s default execution limit, and a 64 KB output cap.
+Run displays the output and Submit also saves it with the attempt.
 It executes arbitrary code with your user's permissions, so it binds to localhost only.
 
 ## Run limits

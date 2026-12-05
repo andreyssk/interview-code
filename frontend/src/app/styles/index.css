@@ -582,6 +582,24 @@ select.search-sm { padding-right: 2rem; background-position: calc(100% - 0.95rem
 .modal-wide { width: min(34rem, calc(100vw - 2rem)); }
 .modal-code { width: min(46rem, calc(100vw - 2rem)); }
 .modal-form { width: min(60rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); overflow-y: auto; }
+.modal-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(60rem, 100%);
+  max-width: 100%;
+  height: 100%;
+  max-height: 100%;
+  padding: clamp(1rem, 3vw, 2rem);
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .modal-drawer[open] { animation: drawer-enter 200ms ease-out; }
+  @keyframes drawer-enter { from { transform: translateX(100%); } }
+}
 .field { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.85rem; color: var(--muted); }
 textarea.search { resize: vertical; line-height: 1.5; font-family: inherit; }
 .choice {

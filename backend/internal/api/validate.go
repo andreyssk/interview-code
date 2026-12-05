@@ -171,6 +171,11 @@ func validateTask(t *store.Task) error {
 			return err
 		}
 	}
+	for _, slug := range t.SectionSlugs {
+		if err := checkSlug("section", slug); err != nil {
+			return err
+		}
+	}
 	for _, c := range t.Companies {
 		if err := checkSlug("company", c); err != nil {
 			return err
@@ -181,6 +186,29 @@ func validateTask(t *store.Task) error {
 		if json.Unmarshal(t.Complexity, &c) != nil || c.Time == "" || c.Space == "" {
 			return fmt.Errorf("complexity must be {\"time\": \"…\", \"space\": \"…\"}")
 		}
+	}
+	if t.TestCode != nil {
+		if t.SQLSetup != nil || t.Section == "sql" {
+			return fmt.Errorf("Go tests require a Go task")
+		}
+		for _, category := range t.Categories {
+			if category == "sql" {
+				return fmt.Errorf("Go tests require a Go task")
+			}
+		}
+		if err := validateTestCode(*t.TestCode); err != nil {
+			return err
+		}
+		// Keep the legacy cases available if the task is switched back to JSON mode.
+		var cases []json.RawMessage
+		if len(t.Tests) == 0 || string(t.Tests) == "null" {
+			t.Tests = json.RawMessage("[]")
+		}
+		if json.Unmarshal(t.Tests, &cases) != nil || len(cases) > maxTestCases {
+			return fmt.Errorf("tests must be a JSON array with at most %d cases", maxTestCases)
+		}
+		empty := json.RawMessage("[]")
+		return validateSignatureAndTests(&t.Signature, &empty)
 	}
 	return validateSignatureAndTests(&t.Signature, &t.Tests)
 }

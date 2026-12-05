@@ -115,17 +115,11 @@ func (a *API) runSQL(w http.ResponseWriter, r *http.Request) {
 	if taskLimit != nil {
 		limitSec = max(1, min(*taskLimit, maxRunSeconds))
 	}
-	if req.Prepare {
-		req.Code = `SELECT relname AS "Temporary table"
-			FROM pg_catalog.pg_class
-			WHERE relnamespace = pg_catalog.pg_my_temp_schema() AND relkind IN ('r', 'p', 'v')
-			ORDER BY relname`
-	}
-
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(r.Context(), time.Duration(limitSec)*time.Second)
 	defer cancel()
-	result, output, err := executeSQL(ctx, a.sqlRunner, limitSec, setup, req.Code)
+	key := sqlSessionKey{userID: currentUser(r).ID, taskSlug: req.TaskSlug}
+	result, output, err := a.executeSQL(ctx, key, limitSec, req.Prepare, setup, req.Code)
 	resp := runResponse{
 		OK: err == nil, Stage: "run", Output: output, TimeLimitSec: limitSec, SQL: result,
 		DurationMs: time.Since(start).Milliseconds(),
@@ -142,35 +136,84 @@ func (a *API) runSQL(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// Each run gets a fresh connection so temporary tables and session settings never carry over.
-func executeSQL(ctx context.Context, config *pgconn.Config, limitSec int, setup, query string) (*sqlResult, string, error) {
+func openSQLConnection(ctx context.Context, config *pgconn.Config) (*pgconn.PgConn, error) {
 	conn, err := pgconn.ConnectConfig(ctx, config)
 	if err != nil {
 		log.Printf("connect to SQL practice database: %v", err)
-		return nil, "", errors.New("Could not connect to the SQL practice database")
+		return nil, errors.New("Could not connect to the SQL practice database")
 	}
-	defer func() {
-		closeCtx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		conn.Close(closeCtx)
-	}()
 	conn.Frontend().SetMaxBodyLen(2 * maxOutput)
+	return conn, nil
+}
+
+func closeSQLConnection(conn *pgconn.PgConn) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	conn.Close(ctx)
+}
+
+func (a *API) executeSQL(ctx context.Context, key sqlSessionKey, limitSec int, prepare bool, setup, query string) (*sqlResult, string, error) {
+	if prepare && strings.TrimSpace(setup) == "" {
+		return nil, "", errors.New("This task has no database setup script")
+	}
+	session, err := a.sqlSessions.acquire(key, prepare)
+	if err != nil {
+		return nil, "", err
+	}
+	if session != nil {
+		defer a.sqlSessions.release(key, session)
+	}
+
+	var conn *pgconn.PgConn
+	if !prepare && session != nil {
+		conn = session.conn
+	}
+	if conn == nil {
+		conn, err = openSQLConnection(ctx, a.sqlRunner)
+		if err != nil {
+			return nil, "", err
+		}
+		defer func() {
+			if session == nil || session.conn != conn {
+				closeSQLConnection(conn)
+			}
+		}()
+	}
 
 	// The server also enforces a timeout if the client disconnects while a statement is running.
 	if _, err := conn.ExecParams(ctx, `SELECT set_config('statement_timeout', $1, false)`,
 		[][]byte{[]byte(strconv.Itoa(limitSec * 1000))}, nil, nil, nil).Close(); err != nil {
 		return nil, "", err
 	}
-	if setup != "" {
+	if prepare {
 		if err := conn.Exec(ctx, setup).Close(); err != nil {
 			return nil, "", fmt.Errorf("task setup: %w", err)
 		}
+		query = `SELECT relname AS "Temporary table"
+			FROM pg_catalog.pg_class
+			WHERE relnamespace = pg_catalog.pg_my_temp_schema() AND relkind IN ('r', 'p', 'v')
+			ORDER BY relname`
 	}
 	// PostgreSQL commits a successful statement in its own transaction. The result
 	// must be consumed even if the display limit is reached before that commit.
 	result, tag, err := readSQLResult(conn.ExecParams(ctx, query, nil, nil, nil, nil))
+	if !prepare && session != nil && !conn.IsClosed() && conn.TxStatus() != 'I' {
+		// Match a standalone run: a transaction left open by the query is rolled back.
+		rollbackCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+		rollbackErr := conn.Exec(rollbackCtx, "ROLLBACK").Close()
+		cancel()
+		if rollbackErr != nil {
+			closeSQLConnection(conn)
+		}
+	}
 	if err != nil {
 		return nil, "", err
+	}
+	if prepare {
+		if session.conn != nil {
+			closeSQLConnection(session.conn)
+		}
+		session.conn = conn
 	}
 	if len(result.Columns) == 0 && !tag.Select() {
 		return nil, tag.String(), nil

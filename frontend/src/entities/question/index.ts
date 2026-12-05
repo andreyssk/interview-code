@@ -1,6 +1,8 @@
 export { useQuestions, useQuestionCategories, useQuestionSubcategories, ALL_QUESTIONS, UNCATEGORIZED, OTHER_SUBCATEGORY } from './model/questions'
 export { EncounterFields } from './ui/EncounterFields'
 export { FollowUpFields } from './ui/FollowUpFields'
+export { QuestionCategoryFields } from './ui/QuestionCategoryFields'
+export { QuestionDialog } from './ui/QuestionDialog'
 export { QuestionFollowUps } from './ui/QuestionFollowUps'
 export { QuestionFrequency } from './ui/QuestionFrequency'
 export type { Question, QuestionCategory, QuestionEncounter, QuestionSubcategory } from '@/shared/api/content'

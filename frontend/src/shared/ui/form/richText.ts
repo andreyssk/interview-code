@@ -59,7 +59,7 @@ function parseInline(source: string): Run[] {
 }
 
 function inlineToPM(source: string): PMNode[] {
-  return parseInline(source.replace(/\n/g, ' ')).map(({ text, styles }) => {
+  return parseInline(source).map(({ text, styles }) => {
     // The code mark excludes all other marks. Within a kind, the innermost (first closed) wins on conflicts.
     const used = styles.some((s) => s.tag === 'code') ? styles.filter((s) => s.tag === 'code') : styles
     const marks = TAG_ORDER.flatMap((tag) => {
@@ -101,14 +101,14 @@ export function blocksToDoc(blocks: Block[]): PMNode {
     type,
     content: items.map((s) => ({ type: 'listItem', content: [{ type: 'paragraph', content: inlineToPM(s) }] })),
   })
-  const content = blocks.map((b): PMNode => {
+  const content = blocks.map((b): PMNode | null => {
     if ('p' in b) return { type: 'paragraph', content: inlineToPM(b.p) }
     if ('h' in b) return { type: 'heading', attrs: { level: 4 }, content: b.h ? [{ type: 'text', text: b.h }] : [] }
     if ('pre' in b) return { type: 'codeBlock', attrs: { language: b.lang ?? null }, content: b.pre ? [{ type: 'text', text: b.pre }] : [] }
     if ('note' in b) return { type: 'note', content: inlineToPM(b.note) }
-    if ('ol' in b) return list('orderedList', b.ol)
-    return list('bulletList', b.ul)
-  })
+    if ('ol' in b) return b.ol.length ? list('orderedList', b.ol) : null
+    return b.ul.length ? list('bulletList', b.ul) : null
+  }).filter((node) => node !== null)
   return { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }
 }
 

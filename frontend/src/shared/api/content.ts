@@ -74,6 +74,8 @@ export interface ApiTask {
   title: string
   difficulty: Difficulty
   categories: string[]
+  /** Direct assignments to a section without a subcategory. */
+  sectionSlugs?: string[]
   companies: string[]
   sources: string[]
   leetcodeUrl: string | null
@@ -86,6 +88,7 @@ export interface ApiTask {
   /** Empty ({}) for tasks that are not "write a function" (SQL, code review, …) */
   signature: Partial<Signature>
   tests: TestCase[]
+  testCode?: string | null
   complexity: { time: string; space: string } | null
   /** Overrides the generated starter code */
   template: string | null
@@ -95,8 +98,9 @@ export interface ApiTask {
   timeLimitSec: number | null
 }
 
-export const isSQLTask = (task: Pick<ApiTask, 'categories' | 'sqlSetup'>, categories: Category[]) =>
-  Boolean(task.sqlSetup) || task.categories.some((slug) => slug === 'sql' || categories.some((c) => c.slug === slug && c.section === 'sql'))
+export const isSQLTask = (task: Pick<ApiTask, 'categories' | 'sectionSlugs' | 'sqlSetup'>, categories: Category[]) =>
+  Boolean(task.sqlSetup) || task.sectionSlugs?.includes('sql') === true ||
+  task.categories.some((slug) => slug === 'sql' || categories.some((c) => c.slug === slug && c.section === 'sql'))
 
 export interface ApiArticle {
   slug: string

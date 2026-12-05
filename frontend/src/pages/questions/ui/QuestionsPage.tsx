@@ -2,13 +2,12 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import { PlayButton } from '@/features/study-session'
-import { UNCATEGORIZED, useQuestionCategories, useQuestions } from '@/entities/question'
+import { QuestionDialog, UNCATEGORIZED, useQuestionCategories, useQuestions } from '@/entities/question'
 import { useCompanies } from '@/entities/task'
 import { QuestionCard } from '@/pages/question-list'
 import { useAuth } from '@/shared/auth/AuthContext'
 import { compareByLastUpdated } from '@/shared/lib/compareByLastUpdated'
 import { Icon, MultiSelect } from '@/shared/ui'
-import { AddQuestionDialog } from './AddQuestionDialog'
 
 const PAGE_SIZE = 20
 const list = (v: string | null) => (v ? v.split(',').filter(Boolean) : [])
@@ -208,7 +207,7 @@ export function QuestionsPage() {
           </button>
         </nav>
       )}
-      {adding && <AddQuestionDialog
+      {adding && <QuestionDialog
           onClose={() => setAdding(false)}
           initialCategory={picked.length === 1 && picked[0] !== UNCATEGORIZED ? picked[0] : ''}
           initialCompany={pickedCompanies.length === 1 ? pickedCompanies[0] : null}

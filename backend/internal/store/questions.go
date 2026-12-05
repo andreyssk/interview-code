@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -106,6 +107,33 @@ func (s *Store) Questions(ctx context.Context) ([]Question, error) {
 		out = append(out, q)
 	}
 	return out, rows.Err()
+}
+
+// FindOrCreateQuestionCategory adds a category after the existing categories or reuses a matching name.
+func (s *Store) FindOrCreateQuestionCategory(ctx context.Context, name, baseSlug string) (QuestionCategory, error) {
+	for suffix := 1; ; suffix++ {
+		var category QuestionCategory
+		err := s.pool.QueryRow(ctx, `
+			SELECT slug, name, position FROM question_categories
+			WHERE lower(name) = lower($1) ORDER BY position, slug LIMIT 1`, name).
+			Scan(&category.Slug, &category.Name, &category.Position)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return category, err
+		}
+
+		slug := baseSlug
+		if suffix > 1 {
+			slug = fmt.Sprintf("%s-%d", baseSlug, suffix)
+		}
+		err = s.pool.QueryRow(ctx, `
+			INSERT INTO question_categories (slug, name, position)
+			SELECT $1, $2, COALESCE(MAX(position) + 1, 0) FROM question_categories
+			ON CONFLICT (slug) DO NOTHING RETURNING slug, name, position`, slug, name).
+			Scan(&category.Slug, &category.Name, &category.Position)
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return category, err
+		}
+	}
 }
 
 func (s *Store) SaveQuestionCategory(ctx context.Context, c QuestionCategory) error {

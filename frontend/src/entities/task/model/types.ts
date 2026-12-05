@@ -23,4 +23,5 @@ export interface TaskDef extends Omit<ApiTask, 'leetcodeUrl' | 'solutionNotes' |
   sqlTemplate: string
   /** Generated Go file with main() that runs the solution against `tests`; exit code != 0 means failure */
   harness: string
+  hasTests: boolean
 }

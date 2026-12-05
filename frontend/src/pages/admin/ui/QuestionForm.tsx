@@ -1,8 +1,8 @@
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
-import { EncounterFields, FollowUpFields } from '@/entities/question'
-import { createCompanyMutationKey, saveQuestion, type QuestionDraft } from '@/shared/api/admin'
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { EncounterFields, FollowUpFields, QuestionCategoryFields, QuestionDialog } from '@/entities/question'
+import { createCompanyMutationKey, createQuestionCategoryMutationKey, saveQuestion, type QuestionDraft } from '@/shared/api/admin'
 import { queryKeys } from '@/shared/api/queryKeys'
 import { useAuth } from '@/shared/auth/AuthContext'
 import { useContent } from '@/shared/content/ContentContext'
@@ -24,12 +24,12 @@ function useBackTo() {
 }
 
 /**
- * Create (/admin/questions/new) or edit (/admin/questions/edit/:id) a question.
- * A focus page: the app header is hidden (see App), a sidebar holds the metadata and the answer editor is the hero.
+ * The full-page creation form and support for bookmarked edit links.
  */
 export function QuestionForm() {
   const { user } = useAuth()
   const back = useBackTo()
+  const navigate = useNavigate()
   const { id } = useParams()
   const { questions } = useContent()
   if (user.role !== 'admin') return <Navigate to="/" replace />
@@ -44,15 +44,14 @@ export function QuestionForm() {
       </div>
     )
   }
-  return <Form key={id ?? 'new'} initial={existing ?? blank} />
+  if (existing) return <QuestionDialog key={existing.id} question={existing} onClose={() => navigate(back, { replace: true })} />
+  return <Form />
 }
 
-function Form({ initial }: { initial: QuestionDraft }) {
+function Form() {
   const back = useBackTo()
   const queryClient = useQueryClient()
-  const { questionCategories, questionSubcategories } = useContent()
-  const [q, setQ] = useState(initial)
-  const categorySubs = q.category ? questionSubcategories.filter((c) => c.category === q.category) : []
+  const [q, setQ] = useState(blank)
 
   // Saving keeps the form open. A new question gets its id from the first save, so later saves update it
   // instead of creating a duplicate.
@@ -71,9 +70,10 @@ function Form({ initial }: { initial: QuestionDraft }) {
     return () => clearTimeout(timer)
   }, [saved])
   const creatingCompany = useIsMutating({ mutationKey: createCompanyMutationKey }) > 0
-  const canSave = q.title.trim() !== '' && !save.isPending && !creatingCompany
+  const creatingCategory = useIsMutating({ mutationKey: createQuestionCategoryMutationKey }) > 0
+  const canSave = q.title.trim() !== '' && !save.isPending && !creatingCompany && !creatingCategory
 
-  // Autosave after 2 seconds without changes to the answer, encounters or follow-ups. Any further change restarts
+  // Autosave after 2 seconds without edits to the answer or question details. Any further change restarts
   // the wait; a pending save or an empty title just postpones it.
   const [dirty, setDirty] = useState(false)
   const { mutate } = save
@@ -120,28 +120,14 @@ function Form({ initial }: { initial: QuestionDraft }) {
             setDirty(true)
           }}
         />
-        <Field label="Category (optional)">
-          <select className="search" value={q.category ?? ''} onChange={(e) => setQ({ ...q, category: e.target.value || null, subcategory: null })}>
-            <option value="">none</option>
-            {questionCategories.map((c) => (
-              <option key={c.slug} value={c.slug}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {categorySubs.length > 0 && (
-          <Field label="Subcategory (optional)">
-            <select className="search" value={q.subcategory ?? ''} onChange={(e) => setQ({ ...q, subcategory: e.target.value || null })}>
-              <option value="">none</option>
-              {categorySubs.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        )}
+        <QuestionCategoryFields
+          category={q.category}
+          subcategory={q.subcategory}
+          onChange={(category, subcategory) => {
+            setQ((p) => ({ ...p, category, subcategory }))
+            setDirty(true)
+          }}
+        />
         <EncounterFields
           value={q.encounters}
           onChange={(update) => {
@@ -153,7 +139,7 @@ function Form({ initial }: { initial: QuestionDraft }) {
       <div className="flex h-[70dvh] min-h-0 flex-col lg:h-auto">
         <RichTextEditor
           flush
-          initial={initial.answer}
+          initial={blank.answer}
           onChange={(b) => {
             setQ((p) => ({ ...p, answer: b }))
             setDirty(true)

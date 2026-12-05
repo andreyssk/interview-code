@@ -28,7 +28,7 @@ export function TaskPage() {
     <TaskWorkspace
       key={task.slug}
       task={task}
-      adminActions={user.role === 'admin' ? <EditTaskButton slug={task.slug} /> : undefined}
+      adminActions={user.role === 'admin' ? <EditTaskButton slug={task.slug} title={task.title} /> : undefined}
       editorActions={
         <>
           <TaskTheoryPopover task={task} />

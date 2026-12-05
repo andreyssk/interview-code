@@ -1,5 +1,6 @@
 export {
   allSlug,
+  matchesTaskCategory,
   useCategories,
   useCategoriesOf,
   useCategoriesForSlug,

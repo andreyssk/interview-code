@@ -13,21 +13,23 @@ export function useTasks(): TaskDef[] {
       tasks.map((t) => {
         const signature = normalizeSignature(t.signature)
         const isSQL = isSQLTask(t, categories)
+        const hasTests = t.testCode != null || t.tests.length > 0
         return {
           ...t,
           signature,
+          hasTests,
           timeLimitSec: t.timeLimitSec ?? defaultTimeLimitSec,
           leetcodeUrl: t.leetcodeUrl ?? undefined,
           solutionNotes: t.solutionNotes ?? [],
           commonMistakes: t.commonMistakes ?? [],
           solution: t.solution ?? undefined,
           complexity: t.complexity ?? undefined,
-          template: (!isSQL && t.template) || buildTemplate(signature, t.tests.length === 0),
+          template: (!isSQL && t.template) || buildTemplate(signature, !hasTests),
           javaTemplate: buildJavaTemplate(signature),
           isSQL,
           sqlTemplate: isSQL ? t.template ?? '' : '',
           // Nothing to run without tests (or without a function to call).
-          harness: signature.name && t.tests.length > 0 ? buildHarness(signature, t.tests) : '',
+          harness: t.testCode == null && signature.name && t.tests.length > 0 ? buildHarness(signature, t.tests) : '',
         }
       }),
     [tasks, categories, defaultTimeLimitSec],

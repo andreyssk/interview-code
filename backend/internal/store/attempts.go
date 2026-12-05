@@ -51,7 +51,7 @@ func (s *Store) AddAttempt(ctx context.Context, a Attempt) (Attempt, error) {
 				CASE t.difficulty WHEN 'easy' THEN 50 WHEN 'medium' THEN 100 WHEN 'hard' THEN 150 END
 				* CASE WHEN a.status = 'passed' THEN 1 ELSE -0.5 END
 			FROM attempt a JOIN tasks t ON t.slug = a.task_slug
-			WHERE a.status IN ('passed', 'failed') AND t.tests <> '[]'::jsonb AND a.user_id IS NOT NULL
+			WHERE a.status IN ('passed', 'failed') AND (t.test_code IS NOT NULL OR t.tests <> '[]'::jsonb) AND a.user_id IS NOT NULL
 			ON CONFLICT DO NOTHING
 		)
 		SELECT id, created_at FROM attempt`,
@@ -86,7 +86,7 @@ func (s *Store) AddManualSolve(ctx context.Context, userID int64, slug, language
 	tag, err := s.pool.Exec(ctx, `
 		INSERT INTO attempts (user_id, task_slug, code, status, language)
 		SELECT $1, slug, '', 'manual', $3 FROM tasks
-		WHERE slug = $2 AND ($3 = 'java' OR tests = '[]'::jsonb)`, userID, slug, language)
+		WHERE slug = $2 AND ($3 = 'java' OR (test_code IS NULL AND tests = '[]'::jsonb))`, userID, slug, language)
 	if err == nil && tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}

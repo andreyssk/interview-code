@@ -1,4 +1,5 @@
 import type { ApiArticle, ApiTask, Category, Company, Question, Source, QuestionCategory, Quiz, QuestionSubcategory, Section } from './content'
+import { slugify } from '../lib/slugify'
 import { jsonInit, request } from './http'
 
 export interface AdminUser {
@@ -14,6 +15,8 @@ const del = (path: string) => request<void>(path, { method: 'DELETE' })
 
 // The number is never sent: the server assigns it on create and keeps it on update.
 export const saveTask = (task: Omit<ApiTask, 'number'>) => put<void>(`/api/admin/tasks/${task.slug}`, task)
+export const createTask = (task: Omit<ApiTask, 'number' | 'slug'>) =>
+  request<{ slug: string }>('/api/admin/tasks', jsonInit('POST', { ...task, slug: slugify(task.title) || 'problem' }))
 export const deleteTask = (slug: string) => del(`/api/admin/tasks/${slug}`)
 export const saveArticle = (article: ApiArticle) => put<void>(`/api/admin/articles/${article.slug}`, article)
 export const deleteArticle = (slug: string) => del(`/api/admin/articles/${slug}`)
@@ -35,6 +38,9 @@ export const uploadSourceIcon = (slug: string, file: Blob) =>
 export const deleteSourceIcon = (slug: string) => del(`/api/admin/sources/${slug}/icon`)
 
 export const saveQuestionCategory = (c: QuestionCategory) => put<QuestionCategory>(`/api/admin/question-categories/${c.slug}`, c)
+export const createQuestionCategoryMutationKey = ['create-question-category'] as const
+export const createQuestionCategory = (name: string, slug: string) =>
+  request<QuestionCategory>('/api/admin/question-categories', jsonInit('POST', { name, slug }))
 export const deleteQuestionCategory = (slug: string) => del(`/api/admin/question-categories/${slug}`)
 export const saveQuestionSubcategory = (c: QuestionSubcategory) => put<QuestionSubcategory>(`/api/admin/question-subcategories/${c.slug}`, c)
 export const deleteQuestionSubcategory = (slug: string) => del(`/api/admin/question-subcategories/${slug}`)

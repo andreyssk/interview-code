@@ -1,5 +1,5 @@
 import { useContent } from '@/shared/content/ContentContext'
-import type { Category, Section } from '@/shared/api/content'
+import type { ApiTask, Category, Section } from '@/shared/api/content'
 
 export type { Category, Section }
 
@@ -10,6 +10,11 @@ export const useSections = () => useContent().sections
 export const useCategories = () => useContent().categories
 export const useCategoriesOf = (section: string) => useCategories().filter((c) => c.section === section)
 export const useCategory = (slug: string | undefined) => useCategories().find((c) => c.slug === slug)
+
+export function matchesTaskCategory(task: Pick<ApiTask, 'categories' | 'sectionSlugs'>, slugs: string[], sectionSlug?: string) {
+  return task.categories.some((slug) => slugs.includes(slug)) ||
+    (sectionSlug !== undefined && task.sectionSlugs?.includes(sectionSlug) === true)
+}
 
 /**
  * Categories a route slug covers: a section's "all" slug expands to its categories, a category to itself;
